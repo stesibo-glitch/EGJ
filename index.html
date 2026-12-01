@@ -86,7 +86,13 @@ $('fImg').onchange=e=>{
   files.forEach(f=>{
     if(imgs.find(x=>x.name===f.name)){ if(--left===0) afterLoad(); return; }
     const im=new Image();
-    im.onload=()=>{ imgs.push({name:f.name,img:im,w:im.naturalWidth,h:im.naturalHeight}); if(--left===0) afterLoad(); };
+    im.onload=()=>{
+      const old=ann[f.name];
+      if(old&&old.w&&(old.w!==im.naturalWidth||old.h!==im.naturalHeight)){   // stesso nome, immagine diversa
+        ann[`${f.name} [${old.w}x${old.h}]`]=old; delete ann[f.name]; save();
+        toast(`Attenzione: "${f.name}" aveva già annotazioni di un'altra immagine con lo stesso nome. Le ho conservate a parte.`);
+      }
+      imgs.push({name:f.name,img:im,w:im.naturalWidth,h:im.naturalHeight}); if(--left===0) afterLoad(); };
     im.onerror=()=>{ toast('Formato non leggibile: '+f.name); if(--left===0) afterLoad(); };
     im.src=URL.createObjectURL(f);
   });
