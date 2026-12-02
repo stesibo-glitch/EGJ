@@ -79,7 +79,14 @@ try{ const d=JSON.parse(localStorage.getItem(KEY)||'null'); if(d&&d.store){ stor
 $('op').onchange=()=>{ store[curOp]=ann; curOp=$('op').value.trim(); ann=store[curOp]||{}; hist={}; save(); refreshList(); if(cur>=0) go(cur); toast('Operatore: '+(curOp||'—')); };
 
 // ---------- caricamento immagini ----------
-$('bLoad').onclick=()=>$('fImg').click();
+$('bLoad').onclick=()=>{
+  const op=$('op').value.trim();
+  if(!op){ toast('Scrivi prima il tuo nome operatore'); $('op').focus(); return; }
+  if(op!==curOp){ $('op').onchange(); }                       // nome digitato ma non ancora confermato
+  const n=Object.keys(ann).length;
+  if(!confirm(`Stai annotando come "${op}"${n?` (${n} immagini già annotate con questo nome)`:' (nessuna annotazione salvata con questo nome)'}.\n\nSe non sei tu, premi Annulla e cambia il nome in alto.`)) return;
+  $('fImg').click();
+};
 $('fImg').onchange=e=>{
   const files=[...e.target.files].sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
   let left=files.length; if(!left) return;
