@@ -92,6 +92,11 @@ $('fImg').onchange=e=>{
         ann[`${f.name} [${old.w}x${old.h}]`]=old; delete ann[f.name]; save();
         toast(`Attenzione: "${f.name}" aveva già annotazioni di un'altra immagine con lo stesso nome. Le ho conservate a parte.`);
       }
+      if(!ann[f.name]){                     // stessa immagine con estensione diversa (es. .JPG -> .jpeg): aggancia per nome+dimensioni
+        const stem=f.name.replace(/\.[^.]+$/,'');
+        const k=Object.keys(ann).find(n=>n.replace(/\.[^.]+$/,'')===stem && ann[n].w===im.naturalWidth && ann[n].h===im.naturalHeight);
+        if(k){ ann[f.name]=ann[k]; delete ann[k]; save(); }
+      }
       imgs.push({name:f.name,img:im,w:im.naturalWidth,h:im.naturalHeight}); if(--left===0) afterLoad(); };
     im.onerror=()=>{ toast('Formato non leggibile: '+f.name); if(--left===0) afterLoad(); };
     im.src=URL.createObjectURL(f);
