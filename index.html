@@ -39,24 +39,21 @@
   <select id="sel" class="grow" style="min-width:140px"></select>
   <button id="bNext">▶</button>
   <span class="mu" id="count">0/0</span>
-  <label class="ck"><input type="checkbox" id="mArc">anche arco colletto</label>
 </div>
 
 <div id="stage">
   <canvas id="cv"></canvas>
   <div id="help">1. Scrivi il tuo nome · 2. Carica le foto<br>
-    3. <b style="color:var(--scope)">Larghezza</b>: una linea da un bordo all'altro dell'endoscopio, perpendicolare all'endoscopio, nel punto in cui entra nell'EGJ (contano solo il punto di partenza e quello di arrivo)<br>
-    4. <b style="color:var(--egj)">EGJ</b>: contorno chiuso dell'apertura, endoscopio compreso — dietro l'endoscopio passa sul cerchio tratteggiato se il margine aderisce, altrimenti allarga<br>
-    <span style="font-size:13px">(Opzionale, solo se richiesto: spunta "anche arco colletto" e traccia l'arco anteriore del colletto)</span><br>
+    3. <b style="color:var(--scope)">Colletto</b>: traccia l'arco ANTERIORE visibile del colletto, dove l'endoscopio entra nell'EGJ. <b>Inizia e finisci esattamente sui due bordi dell'endoscopio</b>: la misura usata è la distanza tra i due estremi dell'arco (la metà posteriore la completa lo strumento, tratteggiata)<br>
+    4. <b style="color:var(--egj)">EGJ</b>: contorno chiuso dell'apertura, endoscopio compreso — dietro l'endoscopio passa sul tratteggio se il margine aderisce, altrimenti allarga<br>
     Con la penna disegni · con le dita sposti e zoomi (pizzica)<br>
     Mouse: rotella = zoom · Shift+trascina = sposta</div>
   <div id="toast"></div>
 </div>
 
 <div class="bar bottom">
-  <button class="scope on" id="lWd">Larghezza</button>
+  <button class="scope on" id="lScope">Colletto (arco ant.)</button>
   <button class="egj" id="lEgj">EGJ</button>
-  <button class="scope" id="lScope" style="display:none">Arco colletto</button>
   <button id="bUndo">↩︎ Annulla</button>
   <button id="bClear">Cancella livello</button>
   <button id="bFit">Adatta</button>
@@ -72,7 +69,7 @@
 <script>
 const $=id=>document.getElementById(id);
 const cv=$('cv'), ctx=cv.getContext('2d'), stage=$('stage');
-let imgs=[], cur=-1, layer='wd';
+let imgs=[], cur=-1, layer='scope';
 let ann={};                         // nomeFile -> {w,h,scope,egj,flags,note,t,op}
 let hist={};                        // nomeFile -> [{layer,prev}]
 let view={s:1,ox:0,oy:0};
@@ -84,12 +81,9 @@ function save(){ store[curOp]=ann; try{ localStorage.setItem(KEY,JSON.stringify(
 try{ const d=JSON.parse(localStorage.getItem(KEY)||'null'); if(d&&d.store){ store=d.store; curOp=d.last||''; ann=store[curOp]||{}; $('op').value=curOp; } }catch(e){}
 $('op').onchange=()=>{ store[curOp]=ann; curOp=$('op').value.trim(); ann=store[curOp]||{}; hist={}; save(); refreshList(); if(cur>=0) go(cur); toast('Operatore: '+(curOp||'—')); };
 
-// ---------- arco colletto opzionale (persistente) ----------
-// i campi dei "bordi" (b1, b2, pt) di file vecchi vengono conservati in import/export ma non sono piu' tracciabili
-let arcMode=false; try{ arcMode=localStorage.getItem('egj_mode_arco')==='1'; }catch(e){}
-$('mArc').checked=arcMode; $('lScope').style.display=arcMode?'':'none';
-$('mArc').onchange=()=>{ arcMode=$('mArc').checked; $('lScope').style.display=arcMode?'':'none'; try{ localStorage.setItem('egj_mode_arco',arcMode?'1':'0'); }catch(e){} if(cur>=0) go(cur); };
-function nextLayer(a){ return !a.wd?'wd':!a.egj?'egj':(arcMode&&!a.scope)?'scope':null; }
+// ---------- flusso: colletto (arco anteriore) -> EGJ ----------
+// i campi di versioni precedenti (bordi b1/b2/pt, linea wd) vengono conservati in import/export ma non sono piu' tracciabili
+function nextLayer(a){ return !a.scope?'scope':!a.egj?'egj':null; }
 const wdLen=w=>w?Math.hypot(w[1][0]-w[0][0],w[1][1]-w[0][1]):0;
 
 // ---------- caricamento immagini ----------
@@ -131,12 +125,12 @@ function afterLoad(){
 }
 function status(n){ const a=ann[n]; if(!a) return '○○';
   if(a.flags&&a.flags.no) return '✕ ';
-  return (a.wd?'●':'○')+(a.egj?'●':'○')+(arcMode?(a.scope?'◆':'◇'):''); }
+  return (a.scope?'●':'○')+(a.egj?'●':'○'); }
 function refreshList(){
   const s=$('sel'); s.innerHTML='';
   imgs.forEach((x,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=status(x.name)+'  '+x.name; s.appendChild(o); });
   if(cur>=0) s.value=cur;
-  const done=imgs.filter(x=>{const a=ann[x.name]; return a&&((a.wd&&a.egj&&(!arcMode||a.scope))||(a.flags&&a.flags.no));}).length;
+  const done=imgs.filter(x=>{const a=ann[x.name]; return a&&((a.scope&&a.egj)||(a.flags&&a.flags.no));}).length;
   $('count').textContent=`${done}/${imgs.length} completate`;
 }
 $('sel').onchange=e=>go(+e.target.value);
@@ -148,7 +142,7 @@ function go(i){
   cur=i; const a=ann[imgs[i].name]||{flags:{},note:''};
   $('qObl').checked=!!(a.flags&&a.flags.obl); $('qBlur').checked=!!(a.flags&&a.flags.blur);
   $('qNo').checked=!!(a.flags&&a.flags.no); $('note').value=a.note||'';
-  setLayer(nextLayer(a)||'wd');
+  setLayer(nextLayer(a)||'scope');
   fit(); refreshList();
 }
 ['qObl','qBlur','qNo'].forEach(id=>$(id).onchange=()=>{ if(cur<0)return; const a=A();
@@ -157,7 +151,7 @@ $('note').oninput=()=>{ if(cur<0)return; const a=A(); a.note=$('note').value; to
 function touch(a){ a.t=new Date().toISOString(); a.op=$('op').value; save(); refreshList(); }
 
 // ---------- livelli ----------
-const LBTN={wd:'lWd',egj:'lEgj',scope:'lScope'};
+const LBTN={scope:'lScope',egj:'lEgj'};
 function setLayer(l){ layer=l; for(const [k,id] of Object.entries(LBTN)) $(id).classList.toggle('on',l===k); }
 for(const [k,id] of Object.entries(LBTN)) $(id).onclick=()=>setLayer(k);
 $('bUndo').onclick=()=>{ const n=curName(); if(!n)return; const h=hist[n]; if(!h||!h.length)return;
@@ -266,8 +260,8 @@ function finishStroke(){
 // semplificazione Douglas-Peucker (tolleranza in pixel immagine)
 function rdp(pts,eps){ if(pts.length<3) return pts;
   const keep=new Uint8Array(pts.length); keep[0]=keep[pts.length-1]=1; const st=[[0,pts.length-1]];
-  while(st.length){ const [i,j]=st.pop(); const [ax,ay]=pts[i],[bx,by]=pts[j]; const L=Math.hypot(bx-ax,by-ay)||1e-9; let md=-1,mk=-1;
-    for(let k=i+1;k<j;k++){ const d=Math.abs((bx-ax)*(ay-pts[k][1])-(ax-pts[k][0])*(by-ay))/L; if(d>md){md=d;mk=k;} }
+  while(st.length){ const [i,j]=st.pop(); const [ax,ay]=pts[i],[bx,by]=pts[j]; const L=Math.hypot(bx-ax,by-ay); let md=-1,mk=-1;
+    for(let k=i+1;k<j;k++){ const d=L<1e-6?Math.hypot(pts[k][0]-ax,pts[k][1]-ay):Math.abs((bx-ax)*(ay-pts[k][1])-(ax-pts[k][0])*(by-ay))/L; if(d>md){md=d;mk=k;} }
     if(md>eps){ keep[mk]=1; st.push([i,mk],[mk,j]); } }
   return pts.filter((_,k)=>keep[k]); }
 function startGesture(){ const p=[...touches.values()];
@@ -285,7 +279,7 @@ cv.addEventListener('wheel',e=>{ e.preventDefault(); if(cur<0)return; const [mx,
 // ---------- esporta / importa ----------
 $('bExp').onclick=()=>{
   const op=$('op').value.trim(); if(!op){ toast('Scrivi prima il nome operatore'); $('op').focus(); return; }
-  const out={tool:'EGJ annotatore v4 (larghezza endoscopio + EGJ; arco colletto opzionale)',operatore:op,esportato:new Date().toISOString(),
+  const out={tool:'EGJ annotatore v5 (arco anteriore colletto + EGJ; misura = larghezza tra gli estremi dell arco)',operatore:op,esportato:new Date().toISOString(),
     nota_coordinate:'pixel dell\'immagine originale, origine in alto a sinistra',
     immagini:Object.entries(ann).filter(([n,a])=>a.wd||a.scope||a.egj||a.b1||a.b2||a.pt||(a.flags&&a.flags.no)).map(([n,a])=>({
       file:n,larghezza:a.w,altezza:a.h,
@@ -310,7 +304,7 @@ $('fJson').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const rd=new F
 function toast(t){ const el=$('toast'); el.textContent=t; el.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>el.style.display='none',2200); }
 window.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return;
   if(e.key==='ArrowRight')$('bNext').click(); if(e.key==='ArrowLeft')$('bPrev').click();
-  if(e.key==='1')setLayer('wd'); if(e.key==='2')setLayer('egj'); if(e.key==='3'&&arcMode)setLayer('scope'); if((e.metaKey||e.ctrlKey)&&e.key==='z')$('bUndo').click(); });
+  if(e.key==='1')setLayer('scope'); if(e.key==='2')setLayer('egj'); if((e.metaKey||e.ctrlKey)&&e.key==='z')$('bUndo').click(); });
 resize(); refreshList();
 </script>
 </body>
