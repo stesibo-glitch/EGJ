@@ -39,26 +39,24 @@
   <select id="sel" class="grow" style="min-width:140px"></select>
   <button id="bNext">▶</button>
   <span class="mu" id="count">0/0</span>
-  <label class="ck"><input type="checkbox" id="mEdges">modalità bordi</label>
+  <label class="ck"><input type="checkbox" id="mArc">anche arco colletto</label>
 </div>
 
 <div id="stage">
   <canvas id="cv"></canvas>
   <div id="help">1. Scrivi il tuo nome · 2. Carica le foto<br>
-    3. <b style="color:var(--scope)">Colletto</b>: traccia solo l'arco ANTERIORE visibile, da un bordo dell'endoscopio all'altro (la metà posteriore la completa lo strumento, tratteggiata)<br>
-    4. <b style="color:var(--egj)">EGJ</b>: contorno chiuso dell'apertura — dietro l'endoscopio passa sul tratteggio se il margine aderisce, altrimenti allarga<br>
-    <b>Modalità bordi</b> (spunta in alto): <b style="color:#3fd0ff">Bordo 1</b> e <b style="color:#ffd23f">Bordo 2</b> = i due margini dell'endoscopio per tutta la lunghezza visibile; <b style="color:#ff8a3d">Ingresso</b> = un tocco dove l'endoscopio entra nell'EGJ<br>
+    3. <b style="color:var(--scope)">Larghezza</b>: una linea da un bordo all'altro dell'endoscopio, perpendicolare all'endoscopio, nel punto in cui entra nell'EGJ (contano solo il punto di partenza e quello di arrivo)<br>
+    4. <b style="color:var(--egj)">EGJ</b>: contorno chiuso dell'apertura, endoscopio compreso — dietro l'endoscopio passa sul cerchio tratteggiato se il margine aderisce, altrimenti allarga<br>
+    <span style="font-size:13px">(Opzionale, solo se richiesto: spunta "anche arco colletto" e traccia l'arco anteriore del colletto)</span><br>
     Con la penna disegni · con le dita sposti e zoomi (pizzica)<br>
     Mouse: rotella = zoom · Shift+trascina = sposta</div>
   <div id="toast"></div>
 </div>
 
 <div class="bar bottom">
-  <button class="scope on" id="lScope">Colletto (arco ant.)</button>
+  <button class="scope on" id="lWd">Larghezza</button>
   <button class="egj" id="lEgj">EGJ</button>
-  <button class="b1" id="lB1">Bordo 1</button>
-  <button class="b2" id="lB2">Bordo 2</button>
-  <button class="pt" id="lPt">Ingresso</button>
+  <button class="scope" id="lScope" style="display:none">Arco colletto</button>
   <button id="bUndo">↩︎ Annulla</button>
   <button id="bClear">Cancella livello</button>
   <button id="bFit">Adatta</button>
@@ -74,7 +72,7 @@
 <script>
 const $=id=>document.getElementById(id);
 const cv=$('cv'), ctx=cv.getContext('2d'), stage=$('stage');
-let imgs=[], cur=-1, layer='scope';
+let imgs=[], cur=-1, layer='wd';
 let ann={};                         // nomeFile -> {w,h,scope,egj,flags,note,t,op}
 let hist={};                        // nomeFile -> [{layer,prev}]
 let view={s:1,ox:0,oy:0};
@@ -86,11 +84,13 @@ function save(){ store[curOp]=ann; try{ localStorage.setItem(KEY,JSON.stringify(
 try{ const d=JSON.parse(localStorage.getItem(KEY)||'null'); if(d&&d.store){ store=d.store; curOp=d.last||''; ann=store[curOp]||{}; $('op').value=curOp; } }catch(e){}
 $('op').onchange=()=>{ store[curOp]=ann; curOp=$('op').value.trim(); ann=store[curOp]||{}; hist={}; save(); refreshList(); if(cur>=0) go(cur); toast('Operatore: '+(curOp||'—')); };
 
-// ---------- modalita' bordi (persistente) ----------
-let edgeMode=false; try{ edgeMode=localStorage.getItem('egj_mode_bordi')==='1'; }catch(e){}
-$('mEdges').checked=edgeMode;
-$('mEdges').onchange=()=>{ edgeMode=$('mEdges').checked; try{ localStorage.setItem('egj_mode_bordi',edgeMode?'1':'0'); }catch(e){} if(cur>=0) go(cur); };
-function nextLayer(a){ return !a.b1?'b1':!a.b2?'b2':!a.pt?'pt':!a.egj?'egj':null; }
+// ---------- arco colletto opzionale (persistente) ----------
+// i campi dei "bordi" (b1, b2, pt) di file vecchi vengono conservati in import/export ma non sono piu' tracciabili
+let arcMode=false; try{ arcMode=localStorage.getItem('egj_mode_arco')==='1'; }catch(e){}
+$('mArc').checked=arcMode; $('lScope').style.display=arcMode?'':'none';
+$('mArc').onchange=()=>{ arcMode=$('mArc').checked; $('lScope').style.display=arcMode?'':'none'; try{ localStorage.setItem('egj_mode_arco',arcMode?'1':'0'); }catch(e){} if(cur>=0) go(cur); };
+function nextLayer(a){ return !a.wd?'wd':!a.egj?'egj':(arcMode&&!a.scope)?'scope':null; }
+const wdLen=w=>w?Math.hypot(w[1][0]-w[0][0],w[1][1]-w[0][1]):0;
 
 // ---------- caricamento immagini ----------
 $('bLoad').onclick=()=>{
@@ -131,12 +131,12 @@ function afterLoad(){
 }
 function status(n){ const a=ann[n]; if(!a) return '○○';
   if(a.flags&&a.flags.no) return '✕ ';
-  return (a.scope?'●':'○')+(a.egj?'●':'○')+(a.b1&&a.b2&&a.pt?'▲':''); }
+  return (a.wd?'●':'○')+(a.egj?'●':'○')+(arcMode?(a.scope?'◆':'◇'):''); }
 function refreshList(){
   const s=$('sel'); s.innerHTML='';
   imgs.forEach((x,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=status(x.name)+'  '+x.name; s.appendChild(o); });
   if(cur>=0) s.value=cur;
-  const done=imgs.filter(x=>{const a=ann[x.name]; return a&&((edgeMode?(a.b1&&a.b2&&a.pt&&a.egj):(a.scope&&a.egj))||(a.flags&&a.flags.no));}).length;
+  const done=imgs.filter(x=>{const a=ann[x.name]; return a&&((a.wd&&a.egj&&(!arcMode||a.scope))||(a.flags&&a.flags.no));}).length;
   $('count').textContent=`${done}/${imgs.length} completate`;
 }
 $('sel').onchange=e=>go(+e.target.value);
@@ -148,7 +148,7 @@ function go(i){
   cur=i; const a=ann[imgs[i].name]||{flags:{},note:''};
   $('qObl').checked=!!(a.flags&&a.flags.obl); $('qBlur').checked=!!(a.flags&&a.flags.blur);
   $('qNo').checked=!!(a.flags&&a.flags.no); $('note').value=a.note||'';
-  if(edgeMode) setLayer(nextLayer(a)||'b1'); else setLayer(a.scope && !a.egj ? 'egj' : 'scope');
+  setLayer(nextLayer(a)||'wd');
   fit(); refreshList();
 }
 ['qObl','qBlur','qNo'].forEach(id=>$(id).onchange=()=>{ if(cur<0)return; const a=A();
@@ -157,7 +157,7 @@ $('note').oninput=()=>{ if(cur<0)return; const a=A(); a.note=$('note').value; to
 function touch(a){ a.t=new Date().toISOString(); a.op=$('op').value; save(); refreshList(); }
 
 // ---------- livelli ----------
-const LBTN={scope:'lScope',egj:'lEgj',b1:'lB1',b2:'lB2',pt:'lPt'};
+const LBTN={wd:'lWd',egj:'lEgj',scope:'lScope'};
 function setLayer(l){ layer=l; for(const [k,id] of Object.entries(LBTN)) $(id).classList.toggle('on',l===k); }
 for(const [k,id] of Object.entries(LBTN)) $(id).onclick=()=>setLayer(k);
 $('bUndo').onclick=()=>{ const n=curName(); if(!n)return; const h=hist[n]; if(!h||!h.length)return;
@@ -190,14 +190,20 @@ function draw(){
     ctx.setLineDash([6/view.s,5/view.s]); ctx.beginPath(); back.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke(); ctx.setLineDash([]); }
   else poly(a.scope,'#ff4fd8','rgba(255,79,216,.18)',lw,layer==='scope');
   poly(a.egj,'#39d98a','rgba(57,217,138,.20)',lw,layer==='egj');
-  for(const [k,col] of [['b1','#3fd0ff'],['b2','#ffd23f']]) if(a[k]&&a[k].length>1){
-    ctx.strokeStyle=col; ctx.lineWidth=(layer===k?2.2:1.5)*lw; ctx.beginPath(); a[k].forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1])); ctx.stroke();
-    const L=fitLine(a[k]); if(L){ ctx.setLineDash([5/view.s,6/view.s]); ctx.globalAlpha=.6; ctx.beginPath(); ctx.moveTo(L.c[0]-L.d[0]*4000,L.c[1]-L.d[1]*4000); ctx.lineTo(L.c[0]+L.d[0]*4000,L.c[1]+L.d[1]*4000); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha=1; } }
-  if(a.pt){ const r=7/view.s; ctx.strokeStyle='#ff8a3d'; ctx.lineWidth=2.2*lw; ctx.beginPath(); ctx.arc(a.pt[0],a.pt[1],r,0,7); ctx.moveTo(a.pt[0]-2*r,a.pt[1]); ctx.lineTo(a.pt[0]+2*r,a.pt[1]); ctx.moveTo(a.pt[0],a.pt[1]-2*r); ctx.lineTo(a.pt[0],a.pt[1]+2*r); ctx.stroke(); }
-  if(stroke&&stroke.length>1){ ctx.strokeStyle={scope:'#ff4fd8',egj:'#39d98a',b1:'#3fd0ff',b2:'#ffd23f',pt:'#ff8a3d'}[layer]; ctx.lineWidth=lw*1.3;
-    ctx.beginPath(); stroke.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke(); }
+  if(a.wd) drawWidth(a.wd,lw,layer==='wd',false);
+  if(stroke&&stroke.length>1){
+    if(layer==='wd') drawWidth([stroke[0],stroke[stroke.length-1]],lw,true,true);
+    else { ctx.strokeStyle={scope:'#ff4fd8',egj:'#39d98a'}[layer]; ctx.lineWidth=lw*1.3;
+      ctx.beginPath(); stroke.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.stroke(); } }
   ctx.restore();
 }
+// larghezza: segmento + tacche agli estremi + cerchio tratteggiato di riferimento (diametro = larghezza)
+function drawWidth(w,lw,act,live){ const [p,q]=w, L=Math.hypot(q[0]-p[0],q[1]-p[1]); if(L<1) return;
+  const ux=(q[0]-p[0])/L, uy=(q[1]-p[1])/L, nx=-uy*8/view.s, ny=ux*8/view.s, C=[(p[0]+q[0])/2,(p[1]+q[1])/2];
+  ctx.strokeStyle='#ff4fd8'; ctx.globalAlpha=live?.8:1;
+  ctx.setLineDash([6/view.s,5/view.s]); ctx.lineWidth=lw; ctx.beginPath(); ctx.arc(C[0],C[1],L/2,0,7); ctx.stroke(); ctx.setLineDash([]);
+  ctx.lineWidth=(act?2.2:1.6)*lw; ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(q[0],q[1]);
+  for(const e of [p,q]){ ctx.moveTo(e[0]-nx,e[1]-ny); ctx.lineTo(e[0]+nx,e[1]+ny); } ctx.stroke(); ctx.globalAlpha=1; }
 function fitLine(p){ if(!p||p.length<2) return null; const n=p.length; let mx=0,my=0; for(const q of p){mx+=q[0];my+=q[1];} mx/=n; my/=n;
   let sxx=0,syy=0,sxy=0; for(const q of p){const dx=q[0]-mx,dy=q[1]-my; sxx+=dx*dx; syy+=dy*dy; sxy+=dx*dy;}
   const t=.5*Math.atan2(2*sxy,sxx-syy); return {c:[mx,my],d:[Math.cos(t),Math.sin(t)]}; }
@@ -236,14 +242,12 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 function cancelStroke(){ stroke=null; drawId=null; draw(); }
 function finishStroke(){
   const s=stroke; stroke=null;
-  if(s&&layer==='pt'){ const q=s[s.length-1], a=A(); pushL(a,'pt'); a.pt=[+q[0].toFixed(1),+q[1].toFixed(1)]; touch(a);
-    if(edgeMode) setLayer(nextLayer(a)||'pt'); draw(); return; }
+  if(s&&layer==='wd'){
+    const p=s[0], q=s[s.length-1];
+    if(Math.hypot(q[0]-p[0],q[1]-p[1])*view.s<15){ draw(); toast("Linea troppo corta: va da un bordo all'altro dell'endoscopio"); return; }
+    const a=A(); pushL(a,'wd'); a.wd=[[+p[0].toFixed(1),+p[1].toFixed(1)],[+q[0].toFixed(1),+q[1].toFixed(1)]]; touch(a);
+    setLayer(nextLayer(a)||'wd'); draw(); return; }
   if(!s||s.length<8){ draw(); toast('Tratto troppo corto'); return; }
-  if(layer==='b1'||layer==='b2'){
-    const L=Math.hypot(s[s.length-1][0]-s[0][0],s[s.length-1][1]-s[0][1]);
-    if(L<15){ draw(); toast("Bordo troppo corto: traccia il margine dell'endoscopio per tutta la lunghezza visibile"); return; }
-    const a=A(); pushL(a,layer); a[layer]=rdp(s,0.5).map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)]); touch(a);
-    if(edgeMode) setLayer(nextLayer(a)||layer); draw(); return; }
   if(layer==='scope'){ // arco anteriore -> colletto completo per simmetria centrale
     const arc=rdp(s,0.25).map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)]), P1=arc[0], P2=arc[arc.length-1];
     const W=Math.hypot(P2[0]-P1[0],P2[1]-P1[1]); if(W<5){ draw(); toast("Arco troppo corto: va da un bordo all'altro dell'endoscopio"); return; }
@@ -251,13 +255,12 @@ function finishStroke(){
     if(H<1){ draw(); toast("L'arco è piatto: traccia la curva anteriore del colletto"); return; }
     const C=[(P1[0]+P2[0])/2,(P1[1]+P2[1])/2], back=arc.slice(1,-1).map(p=>[+(2*C[0]-p[0]).toFixed(1),+(2*C[1]-p[1]).toFixed(1)]);
     const a=A(); pushL(a,'scope'); a.arc=arc; a.scope=arc.concat(back); a.cW=+W.toFixed(2); a.cH=+H.toFixed(2); touch(a);
-    if(!a.egj) setLayer('egj'); draw(); return; }
+    setLayer(nextLayer(a)||'scope'); draw(); return; }
   let ar=0; for(let i=0;i<s.length;i++){const a=s[i],b=s[(i+1)%s.length]; ar+=a[0]*b[1]-b[0]*a[1];}
   if(Math.abs(ar)/2<30){ draw(); toast('Contorno troppo piccolo'); return; }
   const a=A(); pushL(a,layer);
   a[layer]=rdp(s,0.25).map(p=>[+p[0].toFixed(1),+p[1].toFixed(1)]); touch(a);
-  if(layer==='scope'&&!a.egj) setLayer('egj');
-  if(edgeMode&&layer==='egj'){ const nl=nextLayer(a); if(nl) setLayer(nl); }
+  { const nl=nextLayer(a); if(nl) setLayer(nl); }
   draw();
 }
 // semplificazione Douglas-Peucker (tolleranza in pixel immagine)
@@ -282,10 +285,12 @@ cv.addEventListener('wheel',e=>{ e.preventDefault(); if(cur<0)return; const [mx,
 // ---------- esporta / importa ----------
 $('bExp').onclick=()=>{
   const op=$('op').value.trim(); if(!op){ toast('Scrivi prima il nome operatore'); $('op').focus(); return; }
-  const out={tool:'EGJ annotatore v3 (arco anteriore + bordi endoscopio)',operatore:op,esportato:new Date().toISOString(),
+  const out={tool:'EGJ annotatore v4 (larghezza endoscopio + EGJ; arco colletto opzionale)',operatore:op,esportato:new Date().toISOString(),
     nota_coordinate:'pixel dell\'immagine originale, origine in alto a sinistra',
-    immagini:Object.entries(ann).filter(([n,a])=>a.scope||a.egj||a.b1||a.b2||a.pt||(a.flags&&a.flags.no)).map(([n,a])=>({
-      file:n,larghezza:a.w,altezza:a.h,endoscopio:a.scope,egj:a.egj,
+    immagini:Object.entries(ann).filter(([n,a])=>a.wd||a.scope||a.egj||a.b1||a.b2||a.pt||(a.flags&&a.flags.no)).map(([n,a])=>({
+      file:n,larghezza:a.w,altezza:a.h,
+      larghezza_endoscopio_segmento:a.wd||null,larghezza_endoscopio_px:a.wd?+wdLen(a.wd).toFixed(2):null,
+      endoscopio:a.scope||null,egj:a.egj,
       colletto_arco_anteriore:a.arc||null,colletto_W_px:a.cW||null,colletto_h_px:a.cH||null,
       bordo_1:a.b1||null,bordo_2:a.b2||null,punto_ingresso:a.pt||null,
       obliqua:!!(a.flags&&a.flags.obl),sfocata:!!(a.flags&&a.flags.blur),non_annotabile:!!(a.flags&&a.flags.no),
@@ -296,7 +301,7 @@ $('bExp').onclick=()=>{
 };
 $('bImp').onclick=()=>$('fJson').click();
 $('fJson').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const rd=new FileReader();
-  rd.onload=()=>{ try{ const d=JSON.parse(rd.result); (d.immagini||[]).forEach(x=>{ ann[x.file]={w:x.larghezza,h:x.altezza,scope:x.endoscopio,egj:x.egj,arc:x.colletto_arco_anteriore||null,cW:x.colletto_W_px||null,cH:x.colletto_h_px||null,b1:x.bordo_1||null,b2:x.bordo_2||null,pt:x.punto_ingresso||null,
+  rd.onload=()=>{ try{ const d=JSON.parse(rd.result); (d.immagini||[]).forEach(x=>{ ann[x.file]={w:x.larghezza,h:x.altezza,wd:x.larghezza_endoscopio_segmento||null,scope:x.endoscopio,egj:x.egj,arc:x.colletto_arco_anteriore||null,cW:x.colletto_W_px||null,cH:x.colletto_h_px||null,b1:x.bordo_1||null,b2:x.bordo_2||null,pt:x.punto_ingresso||null,
       flags:{obl:x.obliqua,blur:x.sfocata,no:x.non_annotabile},note:x.nota||'',t:x.annotato_il,op:d.operatore}; });
       if(d.operatore&&!curOp){ delete store['']; curOp=d.operatore; $('op').value=curOp; } save(); refreshList(); if(cur>=0) go(cur); toast('Importate '+(d.immagini||[]).length+' annotazioni'); }
     catch(err){ toast('File non valido'); } };
@@ -305,7 +310,7 @@ $('fJson').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const rd=new F
 function toast(t){ const el=$('toast'); el.textContent=t; el.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>el.style.display='none',2200); }
 window.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return;
   if(e.key==='ArrowRight')$('bNext').click(); if(e.key==='ArrowLeft')$('bPrev').click();
-  if(e.key==='1')setLayer('scope'); if(e.key==='2')setLayer('egj'); if(e.key==='3')setLayer('b1'); if(e.key==='4')setLayer('b2'); if(e.key==='5')setLayer('pt'); if((e.metaKey||e.ctrlKey)&&e.key==='z')$('bUndo').click(); });
+  if(e.key==='1')setLayer('wd'); if(e.key==='2')setLayer('egj'); if(e.key==='3'&&arcMode)setLayer('scope'); if((e.metaKey||e.ctrlKey)&&e.key==='z')$('bUndo').click(); });
 resize(); refreshList();
 </script>
 </body>
