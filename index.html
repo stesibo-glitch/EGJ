@@ -54,6 +54,7 @@
 <div class="bar bottom">
   <button class="scope on" id="lScope">Colletto (arco ant.)</button>
   <button class="egj" id="lEgj">EGJ</button>
+  <button id="bOk" class="pri" title="La proposta va bene così: la registra come rivista da te e passa alla successiva">✓ Conferma</button>
   <button id="bUndo">↩︎ Annulla</button>
   <button id="bClear">Cancella livello</button>
   <button id="bFit">Adatta</button>
@@ -125,12 +126,13 @@ function afterLoad(){
 }
 function status(n){ const a=ann[n]; if(!a) return '○○';
   if(a.flags&&a.flags.no) return '✕ ';
+  if(!a.t&&(a.scope||a.egj)) return '◌◌';           // proposta importata, non ancora rivista
   return (a.scope?'●':'○')+(a.egj?'●':'○'); }
 function refreshList(){
   const s=$('sel'); s.innerHTML='';
   imgs.forEach((x,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=status(x.name)+'  '+x.name; s.appendChild(o); });
   if(cur>=0) s.value=cur;
-  const done=imgs.filter(x=>{const a=ann[x.name]; return a&&((a.scope&&a.egj)||(a.flags&&a.flags.no));}).length;
+  const done=imgs.filter(x=>{const a=ann[x.name]; return a&&a.t&&((a.scope&&a.egj)||(a.flags&&a.flags.no));}).length;
   $('count').textContent=`${done}/${imgs.length} completate`;
 }
 $('sel').onchange=e=>go(+e.target.value);
@@ -147,6 +149,9 @@ function go(i){
 }
 ['qObl','qBlur','qNo'].forEach(id=>$(id).onchange=()=>{ if(cur<0)return; const a=A();
   a.flags={obl:$('qObl').checked,blur:$('qBlur').checked,no:$('qNo').checked}; touch(a); });
+$('bOk').onclick=()=>{ if(cur<0)return; const a=A();
+  if(!(a.scope&&a.egj)&&!(a.flags&&a.flags.no)){ toast('Mancano colletto o EGJ: tracciali prima di confermare'); return; }
+  touch(a); toast('Confermata'); if(cur<imgs.length-1) go(cur+1); else draw(); };
 $('note').oninput=()=>{ if(cur<0)return; const a=A(); a.note=$('note').value; touch(a); };
 function touch(a){ a.t=new Date().toISOString(); a.op=$('op').value; save(); refreshList(); }
 
@@ -279,9 +284,9 @@ cv.addEventListener('wheel',e=>{ e.preventDefault(); if(cur<0)return; const [mx,
 // ---------- esporta / importa ----------
 $('bExp').onclick=()=>{
   const op=$('op').value.trim(); if(!op){ toast('Scrivi prima il nome operatore'); $('op').focus(); return; }
-  const out={tool:'EGJ annotatore v5 (arco anteriore colletto + EGJ; misura = larghezza tra gli estremi dell arco)',operatore:op,esportato:new Date().toISOString(),
+  const out={tool:'EGJ annotatore v5.1 (arco anteriore colletto + EGJ; misura = larghezza tra gli estremi dell arco; conferma proposte)',operatore:op,esportato:new Date().toISOString(),
     nota_coordinate:'pixel dell\'immagine originale, origine in alto a sinistra',
-    immagini:Object.entries(ann).filter(([n,a])=>a.wd||a.scope||a.egj||a.b1||a.b2||a.pt||(a.flags&&a.flags.no)).map(([n,a])=>({
+    immagini:Object.entries(ann).filter(([n,a])=>a.t&&(a.wd||a.scope||a.egj||a.b1||a.b2||a.pt||(a.flags&&a.flags.no))).map(([n,a])=>({
       file:n,larghezza:a.w,altezza:a.h,
       larghezza_endoscopio_segmento:a.wd||null,larghezza_endoscopio_px:a.wd?+wdLen(a.wd).toFixed(2):null,
       endoscopio:a.scope||null,egj:a.egj,
@@ -295,16 +300,17 @@ $('bExp').onclick=()=>{
 };
 $('bImp').onclick=()=>$('fJson').click();
 $('fJson').onchange=e=>{ const f=e.target.files[0]; if(!f)return; const rd=new FileReader();
-  rd.onload=()=>{ try{ const d=JSON.parse(rd.result); (d.immagini||[]).forEach(x=>{ ann[x.file]={w:x.larghezza,h:x.altezza,wd:x.larghezza_endoscopio_segmento||null,scope:x.endoscopio,egj:x.egj,arc:x.colletto_arco_anteriore||null,cW:x.colletto_W_px||null,cH:x.colletto_h_px||null,b1:x.bordo_1||null,b2:x.bordo_2||null,pt:x.punto_ingresso||null,
+  rd.onload=()=>{ try{ const d=JSON.parse(rd.result); let skip=0; (d.immagini||[]).forEach(x=>{ if(!x.annotato_il&&ann[x.file]&&ann[x.file].t){ skip++; return; }   // una proposta non sovrascrive un tracciato gia' tuo
+      ann[x.file]={w:x.larghezza,h:x.altezza,wd:x.larghezza_endoscopio_segmento||null,scope:x.endoscopio,egj:x.egj,arc:x.colletto_arco_anteriore||null,cW:x.colletto_W_px||null,cH:x.colletto_h_px||null,b1:x.bordo_1||null,b2:x.bordo_2||null,pt:x.punto_ingresso||null,
       flags:{obl:x.obliqua,blur:x.sfocata,no:x.non_annotabile},note:x.nota||'',t:x.annotato_il,op:d.operatore}; });
-      if(d.operatore&&!curOp){ delete store['']; curOp=d.operatore; $('op').value=curOp; } save(); refreshList(); if(cur>=0) go(cur); toast('Importate '+(d.immagini||[]).length+' annotazioni'); }
+      if(d.operatore&&!curOp&&!/modello/i.test(d.operatore)){ delete store['']; curOp=d.operatore; $('op').value=curOp; } save(); refreshList(); if(cur>=0) go(cur); toast('Importate '+((d.immagini||[]).length-skip)+' annotazioni'+(skip?` (${skip} già tracciate da te: lasciate invariate)`:'')); }
     catch(err){ toast('File non valido'); } };
   rd.readAsText(f); e.target.value=''; };
 
 function toast(t){ const el=$('toast'); el.textContent=t; el.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>el.style.display='none',2200); }
 window.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return;
   if(e.key==='ArrowRight')$('bNext').click(); if(e.key==='ArrowLeft')$('bPrev').click();
-  if(e.key==='1')setLayer('scope'); if(e.key==='2')setLayer('egj'); if((e.metaKey||e.ctrlKey)&&e.key==='z')$('bUndo').click(); });
+  if(e.key==='1')setLayer('scope'); if(e.key==='2')setLayer('egj'); if((e.metaKey||e.ctrlKey)&&e.key==='z')$('bUndo').click(); if(e.key==='Enter')$('bOk').click(); });
 resize(); refreshList();
 </script>
 </body>
