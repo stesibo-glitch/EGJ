@@ -37,13 +37,10 @@
 </head>
 <body>
 <div class="bar">
-  <b>EGJ angolazioni</b> <span class="mu">v1 · senza modello</span>
+  <b>EGJ angolazioni</b> <span class="mu">v2 · cattura manuale · senza modello</span>
   <button id="bDir">📁 Cartella di salvataggio</button><span class="mu" id="dirStat"></span>
   <span style="width:8px"></span>
   <button id="bStart" class="pri">▶ Avvia cattura</button><button id="bRoi" disabled>Area video</button><button id="bStop" disabled>■ Stop</button>
-  <span id="dot"></span><span class="mu" id="dStat"></span>
-  <select id="sens"><option value="1">freeze: sensibile</option><option value="2" selected>freeze: normale</option><option value="3">freeze: prudente</option></select>
-  <label class="mu"><input type="checkbox" id="auto" checked> cattura automatica al freeze</label>
 </div>
 <div class="bar">
   <span>Paziente</span><input type="text" id="pid" style="width:110px">
@@ -57,17 +54,13 @@
   <div id="left">
     <canvas id="prev" width="300" height="240"></canvas>
     <div id="next">—</div>
-    <details><summary class="mu">Sequenza delle foto (modificabile)</summary>
-      <div class="mu">Una riga per foto. Le foto oltre l'ultima riga prendono l'etichetta "extra".</div>
-      <textarea id="seq"></textarea></details>
     <b class="mu">Diagnostica</b><div id="log"></div>
     <details class="mu"><summary><b>Come si usa</b></summary>
       1. <b>Cartella di salvataggio</b>: scegli dove scrivere le foto (una volta; a ogni riapertura di Chrome conferma con un clic).<br>
       2. <b>Avvia cattura</b> → finestra di Endox (se l'anteprima è nera: Schermo intero) → <b>Area video</b> sul solo video.<br>
-      3. Scrivi il codice del primo paziente (es. P01). Ogni immagine ferma viene salvata come P01_1, P01_2… con l'etichetta della sequenza.<br>
-      4. Funziona sia durante l'esame (freeze) sia scorrendo le immagini salvate in Endox: ogni immagine nuova che resta ferma viene catturata una volta.<br>
-      5. <b>Paziente successivo</b> passa a P02. Puoi correggere l'etichetta o eliminare una foto dalla scheda.<br>
-      Il registro <b>angolazioni_log.csv</b> nella cartella collega file, paziente, ordine, etichetta e ora.
+      3. Scrivi il codice del primo paziente (es. P01). Apri l'immagine in Endox e premi <b>📸 Cattura ora</b> (o la barra spaziatrice): viene salvata come P01_1, poi P01_2, P01_3… senza limiti.<br>
+      4. <b>Paziente successivo</b> passa a P02. Una foto sbagliata si elimina dal cestino della scheda (sparisce anche dalla cartella).<br>
+      Il registro <b>angolazioni_log.csv</b> nella cartella collega file, paziente, ordine e ora.
     </details>
   </div>
   <div id="right">
@@ -101,28 +94,23 @@ const dbAll = s => req(() => st(s, 'readonly').getAll()).then(r => r || []);
 const dbDel = (s, k) => req(() => st(s, 'readwrite').delete(k));
 
 // ---------- sequenza e paziente ----------
-const SEQ_DEF = '1 standard: vicino, dritto\n2 lontano, dritto\n3 vicino, inclinato\n4 lontano, inclinato\n5 libera';
-$('seq').value = LS('egj_ang_seq') || SEQ_DEF;
-$('seq').onchange = () => { LS('egj_ang_seq', $('seq').value); updNext(); };
-const seq = () => $('seq').value.split('\n').map(s => s.trim()).filter(Boolean);
-let foto = [];                                   // {id, pid, n, label, t, w, h, blob, file, saved}
+let foto = [];                                   // {id, pid, n, t, w, h, blob, file, saved}
 $('pid').value = LS('egj_ang_pid') || 'P01';
 const cleanPid = v => v.trim().replace(/[^\w-]/g, '_') || 'P01';
 $('pid').onchange = () => { $('pid').value = cleanPid($('pid').value); LS('egj_ang_pid', $('pid').value); render(); };
 const curFoto = () => foto.filter(f => f.pid === $('pid').value).sort((a, b) => a.n - b.n);
 function nextN() { const c = curFoto(); return c.length ? Math.max(...c.map(f => f.n)) + 1 : 1; }
-function labelFor(n) { const s = seq(); return n <= s.length ? s[n - 1] : 'extra'; }
-function updNext() { const n = nextN(); $('next').textContent = `prossima: ${$('pid').value}_${n} — ${labelFor(n)}`; }
+function updNext() { $('next').textContent = `prossima: ${$('pid').value}_${nextN()}`; }
 $('bNextPt').onclick = () => { const m = $('pid').value.match(/^(.*?)(\d+)$/); $('pid').value = m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') : $('pid').value + '_2';
-  LS('egj_ang_pid', $('pid').value); lastCapG = null; render(); toast('Paziente ' + $('pid').value); log('nuovo paziente ' + $('pid').value, 'o'); };
+  LS('egj_ang_pid', $('pid').value); render(); toast('Paziente ' + $('pid').value); log('nuovo paziente ' + $('pid').value, 'o'); };
 
 // ---------- cartella di salvataggio ----------
 let dirHandle = null, dirOK = false; const canDir = !!window.showDirectoryPicker;
 function setDir(ok, t) { dirOK = ok; $('dirStat').textContent = t; $('dirStat').style.color = ok ? '#7be3a6' : '#ffb020'; }
 async function writeFile(name, data) { const fh = await dirHandle.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(data); await w.close(); }
 function csv() { const q = v => '"' + String(v).replace(/"/g, '""') + '"';
-  return ['file;paziente;ordine;etichetta;acquisita_il;larghezza;altezza'].concat([...foto].sort((a, b) => a.pid.localeCompare(b.pid) || a.n - b.n)
-    .map(f => [f.file, f.pid, f.n, f.label, f.t, f.w, f.h].map(q).join(';'))).join('\r\n'); }
+  return ['file;paziente;ordine;acquisita_il;larghezza;altezza'].concat([...foto].sort((a, b) => a.pid.localeCompare(b.pid) || a.n - b.n)
+    .map(f => [f.file, f.pid, f.n, f.t, f.w, f.h].map(q).join(';'))).join('\r\n'); }
 async function saveAll() {
   if (!dirOK) return;
   try { for (const f of foto) if (!f.saved) { await writeFile(f.file, f.blob); f.saved = true; await dbPut('foto', f); }
@@ -150,9 +138,9 @@ $('bDl').onclick = async () => { const l = foto.filter(f => !f.saved); if (!l.le
 // ---------- cattura ----------
 async function addFoto(cv, origine) {
   const pid = $('pid').value, n = nextN(), blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95));
-  const f = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), pid, n, label: labelFor(n), t: new Date().toISOString(), w: cv.width, h: cv.height, blob, file: `${pid}_${n}.jpg`, saved: false, origine };
+  const f = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), pid, n, t: new Date().toISOString(), w: cv.width, h: cv.height, blob, file: `${pid}_${n}.jpg`, saved: false, origine };
   if (foto.some(x => x.file === f.file)) f.file = `${pid}_${n}_${f.id.slice(-4)}.jpg`;
-  foto.push(f); await dbPut('foto', f); render(); toast(`📸 ${f.file} — ${f.label}`); log(`${f.file} (${f.label}) ${origine}`);
+  foto.push(f); await dbPut('foto', f); render(); toast(`📸 ${f.file}`); log(`${f.file} catturata`);
   await saveAll();
 }
 function render() {
@@ -160,12 +148,11 @@ function render() {
   for (const f of cur) {
     const d = document.createElement('div'); d.className = 'card'; const im = document.createElement('img'); im.src = URL.createObjectURL(f.blob); im.onload = () => URL.revokeObjectURL(im.src); d.appendChild(im);
     const r = document.createElement('div'); r.className = 'row'; const b = document.createElement('b'); b.textContent = f.file.replace('.jpg', '');
-    const sel = document.createElement('select'); sel.style.flex = '1'; sel.style.minWidth = '0'; [...new Set(seq().concat(['extra', f.label]))].forEach(l => { const o = document.createElement('option'); o.textContent = l; o.selected = l === f.label; sel.appendChild(o); });
-    sel.onchange = async () => { f.label = sel.value; await dbPut('foto', f); await saveAll(); };
+    const sp = document.createElement('span'); sp.className = 'grow';
     const del = document.createElement('button'); del.textContent = '🗑';
     del.onclick = async () => { if (!confirm('Eliminare ' + f.file + '?')) return; foto = foto.filter(x => x !== f); await dbDel('foto', f.id);
       if (dirOK && f.saved) { try { await dirHandle.removeEntry(f.file); } catch (e) {} } log('eliminata ' + f.file); await saveAll(); render(); };
-    r.append(b, sel, del); d.appendChild(r);
+    r.append(b, sp, del); d.appendChild(r);
     const t = document.createElement('div'); t.className = 'mu'; t.textContent = new Date(f.t).toLocaleTimeString('it-IT') + (f.saved ? ' · salvata' : ' · NON salvata'); d.appendChild(t);
     g.appendChild(d);
   }
@@ -183,24 +170,17 @@ $('bStart').onclick = async () => {
   try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); } catch (e) { return log('cattura annullata: ' + e.message, 'e'); }
   vid.srcObject = stream; try { await vid.play(); } catch (e) {} stream.getVideoTracks()[0].onended = stop;
   $('bStop').disabled = false; $('bRoi').disabled = false; $('bStart').disabled = true; log('cattura avviata', 'o'); if (!roi) setTimeout(openRoi, 700); startLoop(); };
-function stop() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(loop); $('bStop').disabled = true; $('bRoi').disabled = true; $('bStart').disabled = !canCap; $('dot').style.background = '#555'; log('cattura fermata'); }
+function stop() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(loop); $('bStop').disabled = true; $('bRoi').disabled = true; $('bStart').disabled = !canCap; log('cattura fermata'); }
 $('bStop').onclick = stop;
 function roiRect() { const W = vid.videoWidth, H = vid.videoHeight; return roi ? [Math.round(roi[0] * W), Math.round(roi[1] * H), Math.max(8, Math.round(roi[2] * W)), Math.max(8, Math.round(roi[3] * H))] : [0, 0, W, H]; }
 function grabFull() { const [x, y, w, h] = roiRect(), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h); return c; }
-const TH = { 1: [1.5, 3], 2: [0.8, 2.5], 3: [0.4, 2] }, th = document.createElement('canvas'); th.width = th.height = 64; const tctx = th.getContext('2d', { willReadFrequently: true });
-const fdiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
-let prevG = null, lastCapG = null, stillN = 0, moveN = 99, armed = true, warned = false;
-function startLoop() { prevG = null; stillN = 0; moveN = 99; armed = true;
+let warned = false;
+function startLoop() {
   loop = setInterval(() => { if (!vid.videoWidth) return; const [x, y, w, h] = roiRect();
     const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * h / w); pc.drawImage(vid, x, y, w, h, 0, 0, pv.width, pv.height);
-    tctx.drawImage(vid, x, y, w, h, 0, 0, 64, 64); const d = tctx.getImageData(0, 0, 64, 64).data, g = new Float32Array(4096); let mean = 0;
-    for (let i = 0; i < 4096; i++) { g[i] = .299 * d[4 * i] + .587 * d[4 * i + 1] + .114 * d[4 * i + 2]; mean += g[i]; } mean /= 4096;
-    if (mean < 3 && !warned) { warned = true; log('anteprima nera: ferma e riavvia scegliendo "Schermo intero"', 'e'); }
-    if (prevG) { const df = fdiff(g, prevG), [tS, tM] = TH[$('sens').value];
-      if (df < tS) { stillN++; moveN = 0; } else if (df > tM) { moveN++; stillN = 0; } else stillN = 0;
-      if (moveN >= 2) armed = true; const frozen = stillN >= 5; $('dot').style.background = frozen ? '#3b82f6' : '#39d98a'; $('dStat').textContent = df.toFixed(1);
-      if ($('auto').checked && frozen && armed && mean > 20 && (!lastCapG || fdiff(g, lastCapG) > 4)) { armed = false; lastCapG = g; addFoto(grabFull(), 'automatica'); } }
-    prevG = g; }, 100); }
+    if (!warned) { const d = pc.getImageData(0, 0, pv.width, pv.height).data; let m = 0; for (let i = 0; i < d.length; i += 4) m += d[i] + d[i + 1] + d[i + 2];
+      if (m / (d.length / 4) / 3 < 3) { warned = true; log('anteprima nera: ferma e riavvia scegliendo lo schermo intero', 'e'); } }
+  }, 200); }
 $('bSnap').onclick = () => { if (!stream || !vid.videoWidth) return log('prima avvia la cattura', 'e'); addFoto(grabFull(), 'manuale'); };
 window.addEventListener('keydown', e => { if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); $('bSnap').click(); } });
 let drag = null, roiTmp = null;
@@ -211,13 +191,13 @@ const rpos = e => { const r = $('roiCv').getBoundingClientRect(); return [Math.m
 $('roiCv').onpointerdown = e => { drag = rpos(e); $('roiCv').setPointerCapture(e.pointerId); };
 $('roiCv').onpointermove = e => { if (!drag) return; const p = rpos(e); roiTmp = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])]; drawRoi(); };
 $('roiCv').onpointerup = () => { drag = null; };
-$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; LS('egj_roi', JSON.stringify(roi)); $('roiBox').style.display = 'none'; lastCapG = null; log(roi ? 'area video impostata' : 'area video: tutto lo schermo'); };
+$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; LS('egj_roi', JSON.stringify(roi)); $('roiBox').style.display = 'none'; log(roi ? 'area video impostata' : 'area video: tutto lo schermo'); };
 $('roiAll').onclick = () => { roiTmp = null; drawRoi(); };
 $('bRoi').onclick = openRoi;
 
 // ---------- avvio ----------
 (async () => {
-  log('avvio EGJ angolazioni v1 (nessun modello, nessun dato esce dal computer)');
+  log('avvio EGJ angolazioni v2: cattura manuale (nessun modello, nessun dato esce dal computer)');
   await openDB(); foto = await dbAll('foto'); render();
   if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
   if (!canDir) { $('bDir').disabled = true; setDir(false, 'cartella non disponibile: usa Scarica registro'); }

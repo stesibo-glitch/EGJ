@@ -41,7 +41,7 @@
 </head>
 <body>
 <div class="bar">
-  <b>EGJ live</b> <span class="mu">v3.2</span>
+  <b>EGJ live</b> <span class="mu">v3.3</span>
   <button id="bModel">Carica modello</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
   <span class="mu" id="mStat">modello: non caricato</span>
   <span style="width:10px"></span>
@@ -295,7 +295,8 @@ function startLoop() {
       if (moveN >= 2) armed = true;
       const frozen = stillN >= 5;
       $('dot').style.background = frozen ? '#3b82f6' : '#39d98a'; $('dStat').textContent = diff.toFixed(1);
-      if (frozen && armed && mean > 20 && (!lastCapG || EGJ.frameDiff(g, lastCapG) > 4)) {
+      const nuova = !lastCapG || EGJ.frameDiff(g, lastCapG) > 4;      // immagine diversa dall'ultima catturata (foto ferme)
+      if (frozen && mean > 20 && (nuova || armed)) {   // oppure nuovo freeze dopo che il video si e' mosso
         armed = false; lastCapG = g;
         const full = document.createElement('canvas'); full.width = w; full.height = h; full.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h);
         addCapture(full, 'freeze'); toast('Freeze catturato'); log('freeze catturato');
@@ -397,7 +398,7 @@ window.addEventListener('beforeunload', e => { if (caps.some(c => !c.saved && !c
 
 // ---------------- avvio: controllo dei file e ripristino ----------------
 (async () => {
-  log('avvio EGJ live v3.2 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
+  log('avvio EGJ live v3.3 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
   for (const f of ['egj_core.js', 'worker.js']) {
     try { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) log('MANCA il file ' + f + ' (errore ' + r.status + '): ricaricalo su GitHub nella cartella giusta', 'e'); }
     catch (e) { log('file ' + f + ' non verificabile: ' + e.message, 'e'); }
