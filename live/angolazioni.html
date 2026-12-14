@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<!-- Nessuna connessione esterna: le immagini restano sul computer e vengono scritte solo nella cartella scelta. Nessun modello: test alla cieca. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EGJ angolazioni</title>
+<style>
+  :root{--bg:#0f1115;--pn:#1a1d24;--bd:#2c313b;--tx:#e7e9ee;--mu:#9aa0ab}
+  *{box-sizing:border-box} html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{display:flex;flex-direction:column;height:100vh}
+  .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--pn);border-bottom:1px solid var(--bd)}
+  button,select,input[type=text],textarea{background:#232733;color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 10px;font-size:14px}
+  button.pri{background:#2b6cb0;border-color:#2b6cb0;color:#fff} button.big{font-size:17px;padding:9px 14px} button:disabled{opacity:.45}
+  .mu{color:var(--mu);font-size:13px} .grow{flex:1}
+  #dot{width:12px;height:12px;border-radius:50%;background:#555;display:inline-block}
+  main{flex:1;display:flex;min-height:0}
+  #left{width:320px;padding:8px;border-right:1px solid var(--bd);display:flex;flex-direction:column;gap:8px;overflow:auto}
+  #left>*{flex-shrink:0}
+  #prev{width:100%;background:#000;border-radius:8px}
+  #right{flex:1;overflow:auto;padding:10px}
+  #next{font-size:20px;font-weight:600;padding:10px;border-radius:10px;background:#1f3a5c;text-align:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+  .card{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px}
+  .card img{width:100%;border-radius:6px;background:#000}
+  .row{display:flex;gap:6px;align-items:center}
+  h3{margin:16px 0 6px;font-size:15px}
+  #log{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#0b0d11;border:1px solid var(--bd);border-radius:8px;padding:8px;height:200px;overflow:auto;white-space:pre-wrap;resize:vertical}
+  #log div{padding:2px 0;border-bottom:1px solid #1c2028} #log .e{color:#ff7b7b} #log .o{color:#7be3a6}
+  #roiBox{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;gap:8px}
+  #roiCv{max-width:95vw;max-height:80vh;cursor:crosshair;background:#000;touch-action:none}
+  #toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#000c;padding:8px 14px;border-radius:8px;font-size:15px;display:none;z-index:20}
+  textarea{width:100%;height:110px;font-size:13px}
+  details summary{cursor:pointer}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>EGJ angolazioni</b> <span class="mu">v1 · senza modello</span>
+  <button id="bDir">📁 Cartella di salvataggio</button><span class="mu" id="dirStat"></span>
+  <span style="width:8px"></span>
+  <button id="bStart" class="pri">▶ Avvia cattura</button><button id="bRoi" disabled>Area video</button><button id="bStop" disabled>■ Stop</button>
+  <span id="dot"></span><span class="mu" id="dStat"></span>
+  <select id="sens"><option value="1">freeze: sensibile</option><option value="2" selected>freeze: normale</option><option value="3">freeze: prudente</option></select>
+  <label class="mu"><input type="checkbox" id="auto" checked> cattura automatica al freeze</label>
+</div>
+<div class="bar">
+  <span>Paziente</span><input type="text" id="pid" style="width:110px">
+  <button id="bNextPt" class="big">Paziente successivo ▸</button>
+  <button id="bSnap" class="big pri" title="anche con la barra spaziatrice">📸 Cattura ora</button>
+  <span class="grow"></span><span class="mu" id="cnt"></span>
+  <button id="bDl" title="per chi non usa la cartella: scarica le foto non ancora salvate">Scarica foto</button>
+  <button id="bCsv">Scarica registro CSV</button>
+</div>
+<main>
+  <div id="left">
+    <canvas id="prev" width="300" height="240"></canvas>
+    <div id="next">—</div>
+    <details><summary class="mu">Sequenza delle foto (modificabile)</summary>
+      <div class="mu">Una riga per foto. Le foto oltre l'ultima riga prendono l'etichetta "extra".</div>
+      <textarea id="seq"></textarea></details>
+    <b class="mu">Diagnostica</b><div id="log"></div>
+    <details class="mu"><summary><b>Come si usa</b></summary>
+      1. <b>Cartella di salvataggio</b>: scegli dove scrivere le foto (una volta; a ogni riapertura di Chrome conferma con un clic).<br>
+      2. <b>Avvia cattura</b> → finestra di Endox (se l'anteprima è nera: Schermo intero) → <b>Area video</b> sul solo video.<br>
+      3. Scrivi il codice del primo paziente (es. P01). Ogni immagine ferma viene salvata come P01_1, P01_2… con l'etichetta della sequenza.<br>
+      4. Funziona sia durante l'esame (freeze) sia scorrendo le immagini salvate in Endox: ogni immagine nuova che resta ferma viene catturata una volta.<br>
+      5. <b>Paziente successivo</b> passa a P02. Puoi correggere l'etichetta o eliminare una foto dalla scheda.<br>
+      Il registro <b>angolazioni_log.csv</b> nella cartella collega file, paziente, ordine, etichetta e ora.
+    </details>
+  </div>
+  <div id="right">
+    <h3 id="hCur">Paziente corrente</h3><div class="grid" id="gCur"></div>
+    <h3 class="mu">Pazienti precedenti</h3><div id="prevList" class="mu"></div>
+  </div>
+</main>
+<div id="roiBox"><div class="mu">Trascina un rettangolo attorno al solo video endoscopico, poi premi OK</div><canvas id="roiCv"></canvas>
+  <div class="row"><button id="roiAll">Tutto lo schermo</button><button id="roiOk" class="pri">OK</button></div></div>
+<div id="toast"></div>
+<video id="vid" muted playsinline style="display:none"></video>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const toast = (t, ms) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms || 1800); };
+function log(m, c) { const d = document.createElement('div'); if (c) d.className = c; d.textContent = new Date().toLocaleTimeString('it-IT') + '  ' + m; $('log').appendChild(d); $('log').scrollTop = 1e9; }
+window.addEventListener('error', e => log('ERRORE: ' + e.message, 'e'));
+window.addEventListener('unhandledrejection', e => log('ERRORE: ' + (e.reason && e.reason.message || e.reason), 'e'));
+const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } };
+
+// ---------- archivio locale (IndexedDB) ----------
+let db = null;
+const openDB = () => new Promise(ok => { try { const r = indexedDB.open('egj_angolazioni', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('foto', { keyPath: 'id' }); r.result.createObjectStore('cfg'); };
+  r.onsuccess = () => { db = r.result; ok(); }; r.onerror = () => ok(); } catch (e) { ok(); } });
+const req = f => new Promise(ok => { if (!db) return ok(null); try { const r = f(); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } });
+const st = (s, m) => db.transaction(s, m).objectStore(s);
+const dbPut = (s, v, k) => req(() => k === undefined ? st(s, 'readwrite').put(v) : st(s, 'readwrite').put(v, k));
+const dbGet = (s, k) => req(() => st(s, 'readonly').get(k));
+const dbAll = s => req(() => st(s, 'readonly').getAll()).then(r => r || []);
+const dbDel = (s, k) => req(() => st(s, 'readwrite').delete(k));
+
+// ---------- sequenza e paziente ----------
+const SEQ_DEF = '1 standard: vicino, dritto\n2 lontano, dritto\n3 vicino, inclinato\n4 lontano, inclinato\n5 libera';
+$('seq').value = LS('egj_ang_seq') || SEQ_DEF;
+$('seq').onchange = () => { LS('egj_ang_seq', $('seq').value); updNext(); };
+const seq = () => $('seq').value.split('\n').map(s => s.trim()).filter(Boolean);
+let foto = [];                                   // {id, pid, n, label, t, w, h, blob, file, saved}
+$('pid').value = LS('egj_ang_pid') || 'P01';
+const cleanPid = v => v.trim().replace(/[^\w-]/g, '_') || 'P01';
+$('pid').onchange = () => { $('pid').value = cleanPid($('pid').value); LS('egj_ang_pid', $('pid').value); render(); };
+const curFoto = () => foto.filter(f => f.pid === $('pid').value).sort((a, b) => a.n - b.n);
+function nextN() { const c = curFoto(); return c.length ? Math.max(...c.map(f => f.n)) + 1 : 1; }
+function labelFor(n) { const s = seq(); return n <= s.length ? s[n - 1] : 'extra'; }
+function updNext() { const n = nextN(); $('next').textContent = `prossima: ${$('pid').value}_${n} — ${labelFor(n)}`; }
+$('bNextPt').onclick = () => { const m = $('pid').value.match(/^(.*?)(\d+)$/); $('pid').value = m ? m[1] + String(+m[2] + 1).padStart(m[2].length, '0') : $('pid').value + '_2';
+  LS('egj_ang_pid', $('pid').value); lastCapG = null; render(); toast('Paziente ' + $('pid').value); log('nuovo paziente ' + $('pid').value, 'o'); };
+
+// ---------- cartella di salvataggio ----------
+let dirHandle = null, dirOK = false; const canDir = !!window.showDirectoryPicker;
+function setDir(ok, t) { dirOK = ok; $('dirStat').textContent = t; $('dirStat').style.color = ok ? '#7be3a6' : '#ffb020'; }
+async function writeFile(name, data) { const fh = await dirHandle.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(data); await w.close(); }
+function csv() { const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+  return ['file;paziente;ordine;etichetta;acquisita_il;larghezza;altezza'].concat([...foto].sort((a, b) => a.pid.localeCompare(b.pid) || a.n - b.n)
+    .map(f => [f.file, f.pid, f.n, f.label, f.t, f.w, f.h].map(q).join(';'))).join('\r\n'); }
+async function saveAll() {
+  if (!dirOK) return;
+  try { for (const f of foto) if (!f.saved) { await writeFile(f.file, f.blob); f.saved = true; await dbPut('foto', f); }
+    await writeFile('angolazioni_log.csv', '﻿' + csv()); }
+  catch (e) { log('salvataggio non riuscito: ' + e.message, 'e'); setDir(false, 'INTERROTTO: premi Cartella di salvataggio'); }
+  render();
+}
+async function activateDir(h, ask) {
+  try { let s = await h.queryPermission({ mode: 'readwrite' }); if (s !== 'granted' && ask) s = await h.requestPermission({ mode: 'readwrite' });
+    dirHandle = h; if (s !== 'granted') return setDir(false, 'da riattivare: premi Cartella di salvataggio');
+    setDir(true, 'salvataggio attivo → "' + h.name + '"'); log('salvataggio nella cartella ' + h.name, 'o'); await saveAll(); }
+  catch (e) { log('cartella non accessibile: ' + e.message, 'e'); setDir(false, 'non attivo'); }
+}
+$('bDir').onclick = async () => {
+  if (!canDir) return log('salvataggio in cartella non disponibile in questo browser: usa Chrome o Edge su computer, e Scarica registro', 'e');
+  if (dirHandle && !dirOK) return activateDir(dirHandle, true);
+  try { const h = await window.showDirectoryPicker({ id: 'egjangolazioni', mode: 'readwrite' }); await dbPut('cfg', h, 'cartella'); await activateDir(h, true); }
+  catch (e) { if (e.name !== 'AbortError') log('scelta cartella non riuscita: ' + e.message, 'e'); }
+};
+$('bCsv').onclick = () => { const u = URL.createObjectURL(new Blob(['﻿' + csv()], { type: 'text/csv' })), a = document.createElement('a'); a.href = u; a.download = 'angolazioni_log.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); };
+
+$('bDl').onclick = async () => { const l = foto.filter(f => !f.saved); if (!l.length) return log('nessuna foto da scaricare: sono tutte nella cartella', 'o');
+  for (const f of l) { const u = URL.createObjectURL(f.blob), a = document.createElement('a'); a.href = u; a.download = f.file; a.click(); setTimeout(() => URL.revokeObjectURL(u), 8000); await new Promise(r => setTimeout(r, 300)); }
+  $('bCsv').click(); log(`scaricate ${l.length} foto + registro`, 'o'); };
+// ---------- cattura ----------
+async function addFoto(cv, origine) {
+  const pid = $('pid').value, n = nextN(), blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.95));
+  const f = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), pid, n, label: labelFor(n), t: new Date().toISOString(), w: cv.width, h: cv.height, blob, file: `${pid}_${n}.jpg`, saved: false, origine };
+  if (foto.some(x => x.file === f.file)) f.file = `${pid}_${n}_${f.id.slice(-4)}.jpg`;
+  foto.push(f); await dbPut('foto', f); render(); toast(`📸 ${f.file} — ${f.label}`); log(`${f.file} (${f.label}) ${origine}`);
+  await saveAll();
+}
+function render() {
+  const g = $('gCur'); g.innerHTML = ''; const cur = curFoto(); $('hCur').textContent = `Paziente corrente: ${$('pid').value} (${cur.length} foto)`;
+  for (const f of cur) {
+    const d = document.createElement('div'); d.className = 'card'; const im = document.createElement('img'); im.src = URL.createObjectURL(f.blob); im.onload = () => URL.revokeObjectURL(im.src); d.appendChild(im);
+    const r = document.createElement('div'); r.className = 'row'; const b = document.createElement('b'); b.textContent = f.file.replace('.jpg', '');
+    const sel = document.createElement('select'); sel.style.flex = '1'; sel.style.minWidth = '0'; [...new Set(seq().concat(['extra', f.label]))].forEach(l => { const o = document.createElement('option'); o.textContent = l; o.selected = l === f.label; sel.appendChild(o); });
+    sel.onchange = async () => { f.label = sel.value; await dbPut('foto', f); await saveAll(); };
+    const del = document.createElement('button'); del.textContent = '🗑';
+    del.onclick = async () => { if (!confirm('Eliminare ' + f.file + '?')) return; foto = foto.filter(x => x !== f); await dbDel('foto', f.id);
+      if (dirOK && f.saved) { try { await dirHandle.removeEntry(f.file); } catch (e) {} } log('eliminata ' + f.file); await saveAll(); render(); };
+    r.append(b, sel, del); d.appendChild(r);
+    const t = document.createElement('div'); t.className = 'mu'; t.textContent = new Date(f.t).toLocaleTimeString('it-IT') + (f.saved ? ' · salvata' : ' · NON salvata'); d.appendChild(t);
+    g.appendChild(d);
+  }
+  const others = {}; foto.filter(f => f.pid !== $('pid').value).forEach(f => others[f.pid] = (others[f.pid] || 0) + 1);
+  $('prevList').textContent = Object.keys(others).sort().map(k => `${k}: ${others[k]} foto`).join(' · ') || '—';
+  const ns = foto.filter(f => !f.saved).length; $('cnt').textContent = `${foto.length} foto totali` + (ns ? ` · ${ns} NON salvate su file` : foto.length ? ' · tutte salvate' : ''); $('cnt').style.color = ns ? '#ffb020' : '';
+  updNext();
+}
+window.addEventListener('beforeunload', e => { if (foto.some(f => !f.saved)) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- schermo, area video, freeze ----------
+const vid = $('vid'); let stream = null, loop = null, roi = null; try { roi = JSON.parse(LS('egj_roi') || 'null'); } catch (e) {}
+const canCap = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia); if (!canCap) { $('bStart').disabled = true; log('cattura dello schermo non disponibile su questo dispositivo', 'e'); }
+$('bStart').onclick = async () => {
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); } catch (e) { return log('cattura annullata: ' + e.message, 'e'); }
+  vid.srcObject = stream; try { await vid.play(); } catch (e) {} stream.getVideoTracks()[0].onended = stop;
+  $('bStop').disabled = false; $('bRoi').disabled = false; $('bStart').disabled = true; log('cattura avviata', 'o'); if (!roi) setTimeout(openRoi, 700); startLoop(); };
+function stop() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(loop); $('bStop').disabled = true; $('bRoi').disabled = true; $('bStart').disabled = !canCap; $('dot').style.background = '#555'; log('cattura fermata'); }
+$('bStop').onclick = stop;
+function roiRect() { const W = vid.videoWidth, H = vid.videoHeight; return roi ? [Math.round(roi[0] * W), Math.round(roi[1] * H), Math.max(8, Math.round(roi[2] * W)), Math.max(8, Math.round(roi[3] * H))] : [0, 0, W, H]; }
+function grabFull() { const [x, y, w, h] = roiRect(), c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h); return c; }
+const TH = { 1: [1.5, 3], 2: [0.8, 2.5], 3: [0.4, 2] }, th = document.createElement('canvas'); th.width = th.height = 64; const tctx = th.getContext('2d', { willReadFrequently: true });
+const fdiff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]); return s / a.length; };
+let prevG = null, lastCapG = null, stillN = 0, moveN = 99, armed = true, warned = false;
+function startLoop() { prevG = null; stillN = 0; moveN = 99; armed = true;
+  loop = setInterval(() => { if (!vid.videoWidth) return; const [x, y, w, h] = roiRect();
+    const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * h / w); pc.drawImage(vid, x, y, w, h, 0, 0, pv.width, pv.height);
+    tctx.drawImage(vid, x, y, w, h, 0, 0, 64, 64); const d = tctx.getImageData(0, 0, 64, 64).data, g = new Float32Array(4096); let mean = 0;
+    for (let i = 0; i < 4096; i++) { g[i] = .299 * d[4 * i] + .587 * d[4 * i + 1] + .114 * d[4 * i + 2]; mean += g[i]; } mean /= 4096;
+    if (mean < 3 && !warned) { warned = true; log('anteprima nera: ferma e riavvia scegliendo "Schermo intero"', 'e'); }
+    if (prevG) { const df = fdiff(g, prevG), [tS, tM] = TH[$('sens').value];
+      if (df < tS) { stillN++; moveN = 0; } else if (df > tM) { moveN++; stillN = 0; } else stillN = 0;
+      if (moveN >= 2) armed = true; const frozen = stillN >= 5; $('dot').style.background = frozen ? '#3b82f6' : '#39d98a'; $('dStat').textContent = df.toFixed(1);
+      if ($('auto').checked && frozen && armed && mean > 20 && (!lastCapG || fdiff(g, lastCapG) > 4)) { armed = false; lastCapG = g; addFoto(grabFull(), 'automatica'); } }
+    prevG = g; }, 100); }
+$('bSnap').onclick = () => { if (!stream || !vid.videoWidth) return log('prima avvia la cattura', 'e'); addFoto(grabFull(), 'manuale'); };
+window.addEventListener('keydown', e => { if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) { e.preventDefault(); $('bSnap').click(); } });
+let drag = null, roiTmp = null;
+function openRoi() { if (!vid.videoWidth) return log('nessun video ancora', 'e'); const cv = $('roiCv'); cv.width = vid.videoWidth; cv.height = vid.videoHeight; roiTmp = roi ? roi.slice() : null; drawRoi(); $('roiBox').style.display = 'flex'; }
+function drawRoi() { const cv = $('roiCv'), x = cv.getContext('2d'); x.drawImage(vid, 0, 0); if (!roiTmp) return; x.fillStyle = '#0008'; x.fillRect(0, 0, cv.width, cv.height);
+  const [a, b, c, d] = [roiTmp[0] * cv.width, roiTmp[1] * cv.height, roiTmp[2] * cv.width, roiTmp[3] * cv.height]; x.drawImage(vid, a, b, c, d, a, b, c, d); x.strokeStyle = '#ffd23f'; x.lineWidth = 3; x.strokeRect(a, b, c, d); }
+const rpos = e => { const r = $('roiCv').getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+$('roiCv').onpointerdown = e => { drag = rpos(e); $('roiCv').setPointerCapture(e.pointerId); };
+$('roiCv').onpointermove = e => { if (!drag) return; const p = rpos(e); roiTmp = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])]; drawRoi(); };
+$('roiCv').onpointerup = () => { drag = null; };
+$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; LS('egj_roi', JSON.stringify(roi)); $('roiBox').style.display = 'none'; lastCapG = null; log(roi ? 'area video impostata' : 'area video: tutto lo schermo'); };
+$('roiAll').onclick = () => { roiTmp = null; drawRoi(); };
+$('bRoi').onclick = openRoi;
+
+// ---------- avvio ----------
+(async () => {
+  log('avvio EGJ angolazioni v1 (nessun modello, nessun dato esce dal computer)');
+  await openDB(); foto = await dbAll('foto'); render();
+  if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
+  if (!canDir) { $('bDir').disabled = true; setDir(false, 'cartella non disponibile: usa Scarica registro'); }
+  else { const h = await dbGet('cfg', 'cartella'); if (h) await activateDir(h, false); else setDir(false, 'scegli una cartella'); }
+})();
+</script>
+</body>
+</html>
