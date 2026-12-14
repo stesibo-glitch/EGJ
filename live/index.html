@@ -41,7 +41,7 @@
 </head>
 <body>
 <div class="bar">
-  <b>EGJ live</b> <span class="mu">v3.1</span>
+  <b>EGJ live</b> <span class="mu">v3.2</span>
   <button id="bModel">Carica modello</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
   <span class="mu" id="mStat">modello: non caricato</span>
   <span style="width:10px"></span>
@@ -55,6 +55,12 @@
   <button id="bFile">Carica immagini</button><input type="file" id="fImg" accept="image/*" multiple style="display:none">
   <button id="bExp" class="pri">Esporta selezionate</button>
   <button id="bClear">Svuota</button>
+</div>
+<div class="bar" style="padding:4px 8px">
+  <button id="bDir">📁 Cartella di salvataggio</button>
+  <span class="mu" id="dirStat">salvataggio automatico su file: non attivo</span>
+  <span class="grow"></span>
+  <span class="mu" id="cntStat"></span>
 </div>
 <main>
   <div id="left">
@@ -204,7 +210,7 @@ async function processQueue() {
     const m = await engine.run({ id: c.id, rgba, w: c.w, h: c.h, tta: $('tta').checked });
     c.res = m.type === 'result' ? m.r : { ok: false, motivo: 'errore: ' + m.msg };
     if (m.type !== 'result') log('misura non riuscita: ' + m.msg, 'e');
-    c.sel = !!(c.res.ok && c.res.egj_ok); await dbPut('catture', c); render();
+    c.sel = !!(c.res.ok && c.res.egj_ok); await dbPut('catture', c); await saveToDir(c); render();
   } catch (e) { log('errore nella misura: ' + e.message, 'e'); }
   busy = false; processQueue();
 }
@@ -234,18 +240,19 @@ function render() {
     row1.append(big, tag); d.appendChild(row1);
     const row2 = document.createElement('div'); row2.className = 'row';
     const code = document.createElement('input'); code.type = 'text'; code.placeholder = 'codice paziente'; code.value = c.code; code.style.flex = '1'; code.style.minWidth = '0';
-    code.onchange = async () => { c.code = code.value.trim().replace(/[^\w-]/g, '_'); code.value = c.code; await dbPut('catture', c); };
+    code.onchange = async () => { c.code = code.value.trim().replace(/[^\w-]/g, '_'); code.value = c.code; await dbPut('catture', c); await saveToDir(c); render(); };
     const sel = document.createElement('label'); sel.className = 'mu'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c.sel;
     cb.onchange = async () => { c.sel = cb.checked; await dbPut('catture', c); }; sel.append(cb, ' esporta');
     const del = document.createElement('button'); del.textContent = '🗑'; del.title = 'elimina';
     del.onclick = async () => { if (!confirm('Eliminare questa cattura?')) return; caps = caps.filter(x => x !== c); await dbDel('catture', c.id); render(); };
     row2.append(code, sel, del); d.appendChild(row2);
     const t = document.createElement('div'); t.className = 'mu';
-    t.textContent = new Date(c.t).toLocaleString('it-IT') + (c.origine ? ' · ' + c.origine : '') + (c.exported ? ' · esportata' : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
+    t.textContent = new Date(c.t).toLocaleString('it-IT') + (c.origine ? ' · ' + c.origine : '') + (c.saved ? ' · salvata su file' : '') + (c.exported ? ' · esportata' : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
     d.appendChild(t);
     if (isE || !r) gE.appendChild(d); else { gA.appendChild(d); nA++; }
   });
   $('hAlt').textContent = ($('gAlt').style.display === 'none' ? '▸' : '▾') + ' Altre foto (non EGJ): ' + nA;
+  if (typeof updCount === 'function') updCount();
 }
 $('hAlt').onclick = () => { $('gAlt').style.display = $('gAlt').style.display === 'none' ? 'grid' : 'none'; render(); };
 async function openModal(c) { const img = await decode(c.blob), cv = $('mCv'); cv.width = c.w; cv.height = c.h; drawOverlay(cv.getContext('2d'), c, img, c.w, c.h); $('modal').style.display = 'flex'; }
@@ -351,14 +358,54 @@ $('bClear').onclick = async () => {
   for (const c of caps) await dbDel('catture', c.id); caps = []; render();
 };
 
+// ---------------- salvataggio automatico su file (cartella scelta dall'utente) ----------------
+let dirHandle = null, dirOK = false;
+const canDir = !!window.showDirectoryPicker;
+const p2 = n => String(n).padStart(2, '0');
+function baseName(c) { const d = new Date(c.t); return `EGJlive_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}_${c.id.slice(-4)}`; }
+function setDirState(ok, txt) { dirOK = ok; $('dirStat').textContent = 'salvataggio automatico su file: ' + txt; $('dirStat').style.color = ok ? '#7be3a6' : '#ffb020'; updCount(); }
+async function writeFile(name, data) { const fh = await dirHandle.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(data); await w.close(); }
+async function saveToDir(c) {
+  if (!dirOK || !dirHandle) return;
+  try {
+    const b = baseName(c), r = c.res || {};
+    if (!c.savedImg) { await writeFile(b + '.jpg', c.blob); c.savedImg = true; }
+    const info = { file_immagine: b + '.jpg', codice_paziente: c.code || '', acquisita_il: c.t, origine: c.origine || '', larghezza: c.w, altezza: c.h,
+      area_mm2: r.ok ? Math.round(r.area_mm2) : null, riconosciuta_EGJ: !!(r.ok && r.egj_ok), controlla_larghezza: !!r.dubbia, motivo: r.ok ? '' : (r.motivo || ''),
+      egj: r.ok ? r.egj : null, colletto_arco_anteriore: r.ok ? r.arco : null, endoscopio: r.ok ? r.endoscopio : null, colletto_W_px: r.ok ? r.W_px : null, colletto_h_px: r.ok ? r.ellisse.minor / 2 : null };
+    await writeFile(b + '.json', JSON.stringify(info, null, 1)); c.saved = true; await dbPut('catture', c); updCount();
+  } catch (e) { log('salvataggio su file non riuscito: ' + e.message + ' (riattiva la cartella)', 'e'); setDirState(false, 'INTERROTTO: premi Cartella di salvataggio'); }
+}
+async function activateDir(h, ask) {
+  try {
+    let st = await h.queryPermission({ mode: 'readwrite' });
+    if (st !== 'granted' && ask) st = await h.requestPermission({ mode: 'readwrite' });
+    if (st !== 'granted') { dirHandle = h; setDirState(false, 'da riattivare: premi Cartella di salvataggio'); return; }
+    dirHandle = h; setDirState(true, 'attivo → cartella "' + h.name + '"'); log('salvataggio automatico attivo nella cartella ' + h.name, 'o');
+    for (const c of caps) if (!c.saved) await saveToDir(c);
+  } catch (e) { log('cartella non accessibile: ' + e.message, 'e'); setDirState(false, 'non attivo'); }
+}
+$('bDir').onclick = async () => {
+  if (!canDir) { log('questo browser non permette di salvare in una cartella: usa Chrome o Edge su computer; ricordati di Esportare', 'e'); return; }
+  if (dirHandle && !dirOK) return activateDir(dirHandle, true);
+  try { const h = await window.showDirectoryPicker({ id: 'egjlive', mode: 'readwrite' }); await dbPut('cfg', h, 'cartella'); await activateDir(h, true); }
+  catch (e) { if (e.name !== 'AbortError') log('scelta cartella non riuscita: ' + e.message, 'e'); }
+};
+function updCount() { const n = caps.length, ns = caps.filter(c => !c.saved && !c.exported).length;
+  $('cntStat').textContent = n ? `${n} catture · ${ns ? ns + ' non ancora salvate su file' : 'tutte salvate su file'}` : ''; $('cntStat').style.color = ns ? '#ffb020' : ''; }
+window.addEventListener('beforeunload', e => { if (caps.some(c => !c.saved && !c.exported)) { e.preventDefault(); e.returnValue = ''; } });
+
 // ---------------- avvio: controllo dei file e ripristino ----------------
 (async () => {
-  log('avvio EGJ live v3.1 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
+  log('avvio EGJ live v3.2 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
   for (const f of ['egj_core.js', 'worker.js']) {
     try { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) log('MANCA il file ' + f + ' (errore ' + r.status + '): ricaricalo su GitHub nella cartella giusta', 'e'); }
     catch (e) { log('file ' + f + ' non verificabile: ' + e.message, 'e'); }
   }
-  await openDB(); caps = (await dbAll('catture')).sort((a, b) => a.t.localeCompare(b.t)); render();
+  await openDB(); caps = (await dbAll('catture')).sort((a, b) => a.t.localeCompare(b.t)); render(); updCount();
+  if (navigator.storage && navigator.storage.persist) { try { const ok = await navigator.storage.persist(); log(ok ? 'archivio del browser protetto (persistente)' : 'archivio del browser non protetto: attiva la cartella di salvataggio', ok ? 'o' : 'e'); } catch (e) {} }
+  if (!canDir) { $('bDir').disabled = true; setDirState(false, 'non disponibile su questo dispositivo (ricordati di Esportare)'); }
+  else { const h = await dbGet('cfg', 'cartella'); if (h) await activateDir(h, false); else setDirState(false, 'non attivo: scegli una cartella'); }
   getEngine();
   const m = await dbGet('cfg', 'modello'); if (m && m.bytes) loadModel(m.bytes.slice(0), m.name);
   caps.filter(c => !c.res).forEach(remeasure);
