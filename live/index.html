@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' blob: data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <!-- Sicurezza: la pagina puo' leggere solo i propri file (stesso sito). Immagini, misure e modello restano sul dispositivo. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EGJ live</title>
@@ -38,7 +38,7 @@
 </head>
 <body>
 <div class="bar">
-  <b>EGJ live</b> <span class="mu">v2</span>
+  <b>EGJ live</b> <span class="mu">v3</span>
   <button id="bModel">Carica modello</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
   <span class="mu" id="mStat">modello: non caricato</span>
   <span style="width:10px"></span>
@@ -107,18 +107,31 @@ const dbDel = (st, k) => req(() => store(st, 'readwrite').delete(k));
 
 // ---------------- motore del modello: worker, con ripiego nella pagina ----------------
 let modelReady = false, engine = null; const pending = new Map();
+const CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+let ORT_BASE = null;                                  // 'ort/', '' (file sciolti in live) oppure CDN
+async function findOrt() {
+  if (ORT_BASE !== null) return ORT_BASE;
+  const files = ['ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'];
+  for (const b of ['ort/', '']) {
+    let ok = true; for (const f of files) { try { const r = await fetch(b + f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) { ok = false; break; } } catch (e) { ok = false; break; } }
+    if (ok) { log('motore ONNX trovato in ' + (b || 'live/') + ' su GitHub', 'o'); return ORT_BASE = b; }
+  }
+  log('motore ONNX non presente su GitHub: provo a scaricarlo da jsDelivr (serve internet)', 'e');
+  return ORT_BASE = CDN;
+}
 function setModelState(ok, txt) { modelReady = ok; $('mStat').textContent = 'modello: ' + txt; $('mStat').style.color = ok ? '#7be3a6' : ''; }
 function makeWorkerEngine() {
   return new Promise(ok => {
     let w; try { w = new Worker('worker.js'); } catch (e) { log('worker non avviabile: ' + e.message, 'e'); return ok(null); }
     const eng = { kind: 'worker', w, onLoaded: null, onFatal: null };
-    const t = setTimeout(() => { log('il worker non risponde: passo al calcolo nella pagina', 'e'); ok(null); }, 15000);
+    const t = setTimeout(() => { log('il worker non risponde: passo al calcolo nella pagina', 'e'); ok(null); }, 30000);
     w.onerror = e => { log('errore nel worker: ' + (e.message || 'sconosciuto'), 'e'); clearTimeout(t); if (eng.onFatal) eng.onFatal(e.message); else ok(null); };
     w.onmessage = e => { const m = e.data;
       if (m.type === 'ready') { clearTimeout(t); log(m.info, 'o'); ok(eng); }
       else if (m.type === 'fatal') { log(m.msg, 'e'); clearTimeout(t); if (eng.onFatal) eng.onFatal(m.msg); else ok(null); }
       else if (m.type === 'loaded') { if (eng.onLoaded) eng.onLoaded(m); }
       else if (m.type === 'result' || m.type === 'error') { const cb = pending.get(m.id); pending.delete(m.id); if (cb) cb(m); } };
+    findOrt().then(b => w.postMessage({ type: 'init', base: b }));
     eng.load = bytes => new Promise((res, rej) => { eng.onLoaded = res; eng.onFatal = rej; w.postMessage({ type: 'load', bytes }, [bytes]); });
     eng.run = job => new Promise(res => { pending.set(job.id, res); w.postMessage(Object.assign({ type: 'run' }, job), [job.rgba.buffer]); });
     ok && 0;
@@ -126,9 +139,10 @@ function makeWorkerEngine() {
 }
 function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('file non trovato: ' + src)); document.head.appendChild(s); }); }
 async function makePageEngine() {
-  if (typeof ort === 'undefined') await loadScript('ort/ort.wasm.min.js');
-  ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmPaths = new URL('ort/', location.href).href;
-  log('libreria ONNX caricata nella pagina (ripiego)', 'o');
+  const b = await findOrt(); let abs = b === CDN ? CDN : new URL(b || './', location.href).href;
+  if (typeof ort === 'undefined') { try { await loadScript(abs + 'ort.wasm.min.js'); } catch (e) { if (abs === CDN) throw e; abs = CDN; await loadScript(CDN + 'ort.wasm.min.js'); } }
+  ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmPaths = abs;
+  log('motore ONNX caricato nella pagina (ripiego)', 'o');
   let session = null;
   return { kind: 'pagina',
     load: async bytes => { const t0 = performance.now(); session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'] }); return { ms: Math.round(performance.now() - t0) }; },
@@ -337,8 +351,8 @@ $('bClear').onclick = async () => {
 
 // ---------------- avvio: controllo dei file e ripristino ----------------
 (async () => {
-  log('avvio EGJ live v2 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
-  for (const f of ['egj_core.js', 'worker.js', 'ort/ort.wasm.min.js', 'ort/ort-wasm-simd-threaded.mjs', 'ort/ort-wasm-simd-threaded.wasm']) {
+  log('avvio EGJ live v3 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
+  for (const f of ['egj_core.js', 'worker.js']) {
     try { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) log('MANCA il file ' + f + ' (errore ' + r.status + '): ricaricalo su GitHub nella cartella giusta', 'e'); }
     catch (e) { log('file ' + f + ' non verificabile: ' + e.message, 'e'); }
   }
