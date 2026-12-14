@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<!-- Sicurezza: la pagina puo' scaricare solo i propri file (stesso sito). Immagini, misure e modello restano sul computer. -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EGJ live</title>
+<style>
+  :root{--bg:#0f1115;--pn:#1a1d24;--bd:#2c313b;--tx:#e7e9ee;--mu:#9aa0ab;--ok:#39d98a;--warn:#ffb020;--sc:#ff4fd8}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{display:flex;flex-direction:column;height:100vh}
+  .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--pn);border-bottom:1px solid var(--bd)}
+  button,select,input[type=text]{background:#232733;color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 10px;font-size:14px}
+  button.pri{background:#2b6cb0;border-color:#2b6cb0;color:#fff} button:disabled{opacity:.45}
+  .mu{color:var(--mu);font-size:13px} .grow{flex:1}
+  #dot{width:12px;height:12px;border-radius:50%;background:#555;display:inline-block;vertical-align:middle}
+  main{flex:1;display:flex;min-height:0}
+  #left{width:300px;padding:8px;border-right:1px solid var(--bd);display:flex;flex-direction:column;gap:8px}
+  #prev{width:100%;background:#000;border-radius:8px}
+  #right{flex:1;overflow:auto;padding:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .card{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px}
+  .card.altro{opacity:.6} .card canvas{width:100%;border-radius:6px;background:#000;cursor:zoom-in}
+  .row{display:flex;gap:6px;align-items:center} .big{font-size:22px;font-weight:600}
+  .tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#2c313b} .tag.ok{background:#1f5a3c} .tag.warn{background:#6b4b00} .tag.no{background:#4a2330}
+  h3{margin:14px 0 6px;font-size:14px;color:var(--mu);font-weight:600}
+  #modal{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}
+  #modal canvas{max-width:95vw;max-height:90vh}
+  #roiBox{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;gap:8px}
+  #roiCv{max-width:95vw;max-height:80vh;cursor:crosshair;background:#000}
+  #toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:8px;font-size:13px;display:none;z-index:20}
+  .help{font-size:12.5px;color:var(--mu);line-height:1.45}
+</style>
+</head>
+<body>
+<div class="bar">
+  <b>EGJ live</b>
+  <button id="bModel">Carica modello</button><input type="file" id="fModel" accept=".onnx" style="display:none">
+  <span class="mu" id="mStat">modello: —</span>
+  <span style="width:10px"></span>
+  <button id="bStart" class="pri" disabled>▶ Avvia cattura</button>
+  <button id="bRoi" disabled>Area video</button>
+  <button id="bStop" disabled>■ Stop</button>
+  <span id="dot" title="verde = video in movimento, blu = immagine ferma (freeze)"></span><span class="mu" id="dStat"></span>
+  <select id="sens" title="sensibilita' al freeze"><option value="1">freeze: sensibile</option><option value="2" selected>freeze: normale</option><option value="3">freeze: prudente</option></select>
+  <label class="mu"><input type="checkbox" id="tta" checked> doppio passaggio (più preciso)</label>
+  <span class="grow"></span>
+  <button id="bFile">Carica immagini</button><input type="file" id="fImg" accept="image/*" multiple style="display:none">
+  <button id="bExp" class="pri">Esporta selezionate</button>
+  <button id="bClear">Svuota</button>
+</div>
+<main>
+  <div id="left">
+    <canvas id="prev" width="280" height="240"></canvas>
+    <div class="help">
+      <b>Come si usa</b><br>
+      1. <b>Carica modello</b> (file .onnx da Drive, solo la prima volta: poi resta su questo computer).<br>
+      2. <b>Avvia cattura</b> → scegli la <b>finestra di Endox</b>.<br>
+      3. <b>Area video</b>: trascina un rettangolo sul solo video endoscopico (una volta; nome e dati del paziente restano fuori).<br>
+      4. Durante l'esame: fai il <b>freeze</b> alla massima insufflazione. L'immagine ferma viene catturata e misurata da sola.<br>
+      5. A fine esame: scrivi il <b>codice</b> sulla scheda, controlla, <b>Esporta</b>. Poi revisione nell'annotatore (Importa + Conferma).<br>
+      In alternativa: <b>Win+Maiusc+S</b> per catturare a mano, poi <b>Ctrl+V</b> qui.<br><br>
+      <b>Privacy</b>: nessuna immagine esce da questo computer. Le catture restano nel browser finché non le esporti o premi Svuota.
+    </div>
+  </div>
+  <div id="right">
+    <div class="grid" id="gEgj"></div>
+    <h3 id="hAlt" style="cursor:pointer">▸ Altre foto (non EGJ): 0</h3>
+    <div class="grid" id="gAlt" style="display:none"></div>
+  </div>
+</main>
+<div id="modal"><canvas id="mCv"></canvas></div>
+<div id="roiBox"><div class="mu">Trascina un rettangolo attorno al solo video endoscopico, poi premi OK</div><canvas id="roiCv"></canvas>
+  <div class="row"><button id="roiAll">Tutto lo schermo</button><button id="roiOk" class="pri">OK</button></div></div>
+<div id="toast"></div>
+<video id="vid" muted playsinline style="display:none"></video>
+
+<script src="egj_core.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const toast = (t, ms) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms || 2500); };
+
+// ---------------- archivio locale (IndexedDB) ----------------
+let db;
+function openDB() { return new Promise((ok, ko) => { const r = indexedDB.open('egj_live', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('catture', { keyPath: 'id' }); r.result.createObjectStore('cfg'); };
+  r.onsuccess = () => { db = r.result; ok(); }; r.onerror = () => ko(r.error); }); }
+const tx = (st, mode) => db.transaction(st, mode).objectStore(st);
+const dbPut = (st, v, k) => new Promise(ok => { const r = k === undefined ? tx(st, 'readwrite').put(v) : tx(st, 'readwrite').put(v, k); r.onsuccess = () => ok(); r.onerror = () => ok(); });
+const dbGet = (st, k) => new Promise(ok => { const r = tx(st, 'readonly').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
+const dbAll = st => new Promise(ok => { const r = tx(st, 'readonly').getAll(); r.onsuccess = () => ok(r.result || []); r.onerror = () => ok([]); });
+const dbDel = (st, k) => new Promise(ok => { const r = tx(st, 'readwrite').delete(k); r.onsuccess = () => ok(); r.onerror = () => ok(); });
+
+// ---------------- modello (worker) ----------------
+const worker = new Worker('worker.js'); let modelReady = false; const pending = new Map();
+worker.onmessage = e => { const m = e.data;
+  if (m.type === 'loaded') { modelReady = true; $('bStart').disabled = false; toast('Modello pronto'); processQueue(); }
+  else if (m.type === 'result' || m.type === 'error') { const cb = pending.get(m.id); pending.delete(m.id); if (cb) cb(m); } };
+async function loadModelBytes(bytes, name) { $('mStat').textContent = 'modello: caricamento…'; worker.postMessage({ type: 'load', bytes }, [bytes]); $('mStat').textContent = 'modello: ' + name; }
+$('bModel').onclick = () => $('fModel').click();
+$('fModel').onchange = async e => { const f = e.target.files[0]; if (!f) return; const b = await f.arrayBuffer();
+  await dbPut('cfg', { name: f.name, bytes: b.slice(0) }, 'modello'); loadModelBytes(b, f.name); e.target.value = ''; };
+function infer(c) { return new Promise(ok => { pending.set(c.id, ok); worker.postMessage({ type: 'run', id: c.id, rgba: c.rgba, w: c.w, h: c.h, tta: $('tta').checked }, [c.rgba.buffer]); }); }
+
+// ---------------- catture ----------------
+let caps = [];                       // {id,t,w,h,blob,res,code,sel,exported}
+const queue = []; let busy = false;
+function addCapture(srcCanvas, origine) {
+  const w = srcCanvas.width, h = srcCanvas.height, S = EGJ.SIZE;
+  const small = document.createElement('canvas'); small.width = S; small.height = S;
+  const sc = small.getContext('2d'); sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = 'high'; sc.drawImage(srcCanvas, 0, 0, S, S);
+  const rgba = sc.getImageData(0, 0, S, S).data.slice();
+  srcCanvas.toBlob(async blob => {
+    const c = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), t: new Date().toISOString(), w, h, blob, res: null, code: '', sel: false, origine };
+    caps.push(c); await dbPut('catture', c); render(); queue.push({ c, rgba }); processQueue();
+  }, 'image/jpeg', 0.95);
+}
+async function processQueue() {
+  if (busy || !modelReady || !queue.length) return; busy = true;
+  const { c, rgba } = queue.shift();
+  const m = await infer({ id: c.id, rgba, w: c.w, h: c.h });
+  c.res = m.type === 'result' ? m.r : { ok: false, motivo: m.msg };
+  c.sel = !!(c.res.ok && c.res.egj_ok); await dbPut('catture', c); render(); busy = false; processQueue();
+}
+async function remeasure(c) {          // per catture salvate senza risultato (es. modello caricato dopo)
+  const img = await createImageBitmap(c.blob), cv = document.createElement('canvas'); cv.width = EGJ.SIZE; cv.height = EGJ.SIZE;
+  const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, EGJ.SIZE, EGJ.SIZE);
+  queue.push({ c, rgba: x.getImageData(0, 0, EGJ.SIZE, EGJ.SIZE).data.slice() }); processQueue();
+}
+
+// ---------------- disegno schede ----------------
+function drawOverlay(ctx, c, img, W, H) {
+  ctx.drawImage(img, 0, 0, W, H); const r = c.res; if (!r || !r.ok) return;
+  const s = W / c.w, poly = (p, close) => { ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0] * s, q[1] * s) : ctx.moveTo(q[0] * s, q[1] * s)); if (close) ctx.closePath(); ctx.stroke(); };
+  ctx.lineWidth = Math.max(1.5, W / 250); ctx.strokeStyle = '#39d98a'; poly(r.egj, true);
+  ctx.strokeStyle = '#ff4fd8'; if (r.arco) { ctx.lineWidth *= 1.6; poly(r.arco, false); } else poly(r.endoscopio, true);
+}
+async function cardCanvas(c, cv) { const img = await createImageBitmap(c.blob); cv.width = 480; cv.height = Math.round(480 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height); }
+function render() {
+  const gE = $('gEgj'), gA = $('gAlt'); gE.innerHTML = ''; gA.innerHTML = ''; let nA = 0;
+  [...caps].reverse().forEach(c => {
+    const r = c.res, isE = r && r.ok && r.egj_ok, d = document.createElement('div'); d.className = 'card' + (r && !isE ? ' altro' : '');
+    const cv = document.createElement('canvas'); cardCanvas(c, cv); cv.onclick = () => openModal(c); d.appendChild(cv);
+    const row1 = document.createElement('div'); row1.className = 'row';
+    const big = document.createElement('span'); big.className = 'big'; big.textContent = !r ? '…' : r.ok ? Math.round(r.area_mm2) + ' mm²' : '—';
+    const tag = document.createElement('span'); tag.className = 'tag ' + (!r ? '' : isE ? (r.dubbia ? 'warn' : 'ok') : 'no');
+    tag.textContent = !r ? (modelReady ? 'in calcolo' : 'manca il modello') : isE ? (r.dubbia ? 'CONTROLLA LARGHEZZA' : 'EGJ') : (r.ok ? 'non EGJ?' : (r.motivo || 'non EGJ'));
+    row1.append(big, tag); d.appendChild(row1);
+    const row2 = document.createElement('div'); row2.className = 'row';
+    const code = document.createElement('input'); code.type = 'text'; code.placeholder = 'codice paziente'; code.value = c.code; code.style.flex = '1';
+    code.onchange = async () => { c.code = code.value.trim().replace(/[^\w-]/g, '_'); code.value = c.code; await dbPut('catture', c); };
+    const sel = document.createElement('label'); sel.className = 'mu'; sel.innerHTML = '<input type="checkbox"> esporta'; sel.firstChild.checked = c.sel;
+    sel.firstChild.onchange = async e => { c.sel = e.target.checked; await dbPut('catture', c); };
+    const del = document.createElement('button'); del.textContent = '🗑'; del.title = 'elimina';
+    del.onclick = async () => { if (!confirm('Eliminare questa cattura?')) return; caps = caps.filter(x => x !== c); await dbDel('catture', c.id); render(); };
+    row2.append(code, sel, del); d.appendChild(row2);
+    const t = document.createElement('div'); t.className = 'mu';
+    t.textContent = new Date(c.t).toLocaleString('it-IT') + (c.origine ? ' · ' + c.origine : '') + (c.exported ? ' · esportata' : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
+    d.appendChild(t);
+    if (isE || !r) gE.appendChild(d); else { gA.appendChild(d); nA++; }
+  });
+  $('hAlt').textContent = ($('gAlt').style.display === 'none' ? '▸' : '▾') + ' Altre foto (non EGJ): ' + nA;
+}
+$('hAlt').onclick = () => { $('gAlt').style.display = $('gAlt').style.display === 'none' ? 'grid' : 'none'; render(); };
+async function openModal(c) { const img = await createImageBitmap(c.blob), cv = $('mCv'); cv.width = c.w; cv.height = c.h; drawOverlay(cv.getContext('2d'), c, img, c.w, c.h); $('modal').style.display = 'flex'; }
+$('modal').onclick = () => $('modal').style.display = 'none';
+
+// ---------------- cattura dello schermo + riconoscimento del freeze ----------------
+const vid = $('vid'); let stream = null, loop = null;
+let roi = null; try { roi = JSON.parse(localStorage.getItem('egj_roi') || 'null'); } catch (e) {}
+$('bStart').onclick = async () => {
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); }
+  catch (e) { toast('Cattura annullata'); return; }
+  vid.srcObject = stream; await vid.play();
+  stream.getVideoTracks()[0].onended = stop;
+  $('bStop').disabled = false; $('bRoi').disabled = false; $('bStart').disabled = true;
+  if (!roi) setTimeout(openRoi, 500);
+  startLoop();
+};
+function stop() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(loop); loop = null;
+  $('bStop').disabled = true; $('bRoi').disabled = true; $('bStart').disabled = !modelReady; $('dot').style.background = '#555'; $('dStat').textContent = ''; }
+$('bStop').onclick = stop;
+function roiRect() { const W = vid.videoWidth, H = vid.videoHeight; if (!roi) return [0, 0, W, H];
+  return [Math.round(roi[0] * W), Math.round(roi[1] * H), Math.max(8, Math.round(roi[2] * W)), Math.max(8, Math.round(roi[3] * H))]; }
+const TH = { 1: [1.5, 3], 2: [0.8, 2.5], 3: [0.4, 2] };     // [soglia ferma, soglia movimento] (livelli di grigio medi)
+const thumb = document.createElement('canvas'); thumb.width = 64; thumb.height = 64; const tctx = thumb.getContext('2d', { willReadFrequently: true });
+let prevG = null, lastCapG = null, stillN = 0, moveN = 99, armed = true;
+function startLoop() {
+  prevG = null; stillN = 0; moveN = 99; armed = true;
+  loop = setInterval(() => {
+    if (!vid.videoWidth) return; const [x, y, w, h] = roiRect();
+    const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * h / w); pc.drawImage(vid, x, y, w, h, 0, 0, pv.width, pv.height);
+    tctx.drawImage(vid, x, y, w, h, 0, 0, 64, 64); const d = tctx.getImageData(0, 0, 64, 64).data, g = new Float32Array(4096); let mean = 0;
+    for (let i = 0; i < 4096; i++) { g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; mean += g[i]; } mean /= 4096;
+    if (prevG) {
+      const diff = EGJ.frameDiff(g, prevG), [tS, tM] = TH[$('sens').value];
+      if (diff < tS) { stillN++; moveN = 0; } else if (diff > tM) { moveN++; stillN = 0; } else { stillN = 0; }
+      if (moveN >= 2) armed = true;
+      const frozen = stillN >= 5;                                         // ~0,5 s di immagine ferma
+      $('dot').style.background = frozen ? '#3b82f6' : '#39d98a'; $('dStat').textContent = diff.toFixed(1);
+      if (frozen && armed && mean > 20 && (!lastCapG || EGJ.frameDiff(g, lastCapG) > 4)) {
+        armed = false; lastCapG = g;
+        const full = document.createElement('canvas'); full.width = w; full.height = h; full.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h);
+        addCapture(full, 'freeze'); toast('Freeze catturato');
+      }
+    }
+    prevG = g;
+  }, 100);
+}
+// selezione dell'area del video
+let drag = null, roiTmp = null;
+function openRoi() { if (!vid.videoWidth) return; const cv = $('roiCv'); cv.width = vid.videoWidth; cv.height = vid.videoHeight;
+  roiTmp = roi ? roi.slice() : null; drawRoi(); $('roiBox').style.display = 'flex'; }
+function drawRoi() { const cv = $('roiCv'), x = cv.getContext('2d'); x.drawImage(vid, 0, 0); if (!roiTmp) return;
+  x.fillStyle = '#0008'; x.fillRect(0, 0, cv.width, cv.height); const [a, b, c, d] = [roiTmp[0] * cv.width, roiTmp[1] * cv.height, roiTmp[2] * cv.width, roiTmp[3] * cv.height];
+  x.drawImage(vid, a, b, c, d, a, b, c, d); x.strokeStyle = '#ffd23f'; x.lineWidth = 3; x.strokeRect(a, b, c, d); }
+const rpos = e => { const cv = $('roiCv'), r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+$('roiCv').onpointerdown = e => { drag = rpos(e); };
+$('roiCv').onpointermove = e => { if (!drag) return; const p = rpos(e); roiTmp = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])]; drawRoi(); };
+$('roiCv').onpointerup = () => { drag = null; };
+$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; localStorage.setItem('egj_roi', JSON.stringify(roi)); $('roiBox').style.display = 'none'; lastCapG = null; };
+$('roiAll').onclick = () => { roiTmp = null; drawRoi(); };
+$('bRoi').onclick = openRoi;
+
+// ---------------- immagini incollate o caricate ----------------
+async function fromBlob(blob, origine) { const img = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; cv.getContext('2d').drawImage(img, 0, 0); addCapture(cv, origine); }
+document.addEventListener('paste', e => { if (e.target.tagName === 'INPUT') return; for (const it of e.clipboardData.items) if (it.type.startsWith('image/')) { fromBlob(it.getAsFile(), 'incollata'); toast('Immagine incollata'); } });
+$('bFile').onclick = () => $('fImg').click();
+$('fImg').onchange = e => { [...e.target.files].forEach(f => fromBlob(f, f.name)); e.target.value = ''; };
+
+// ---------------- esportazione (immagini + proposte per l'annotatore) ----------------
+function download(blob, name) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+const r1 = v => Math.round(v * 10) / 10;
+$('bExp').onclick = async () => {
+  const s = caps.filter(c => c.sel);
+  if (!s.length) { toast('Nessuna cattura selezionata'); return; }
+  const noCode = s.filter(c => !c.code); if (noCode.length) { toast(`Manca il codice paziente su ${noCode.length} catture selezionate`, 4000); return; }
+  const per = {}; s.forEach(c => per[c.code] = (per[c.code] || 0) + 1); const k = {}, items = [];
+  for (const c of s) {
+    k[c.code] = (k[c.code] || 0) + 1; const name = per[c.code] > 1 ? `${c.code}_${k[c.code]}.jpg` : `${c.code}.jpg`;
+    download(c.blob, name); await new Promise(r => setTimeout(r, 250));
+    const r = c.res || {}, ok = r.ok;
+    items.push({ file: name, larghezza: c.w, altezza: c.h,
+      endoscopio: ok ? r.endoscopio.map(q => [r1(q[0]), r1(q[1])]) : null, egj: ok ? r.egj.map(q => [r1(q[0]), r1(q[1])]) : null,
+      colletto_arco_anteriore: ok && r.arco ? r.arco.map(q => [r1(q[0]), r1(q[1])]) : null,
+      colletto_W_px: ok ? r1(r.W_px) : null, colletto_h_px: ok ? r1(r.ellisse.minor / 2) : null,
+      obliqua: false, sfocata: false, non_annotabile: false,
+      nota: ok ? `${r.dubbia ? 'CONTROLLA LARGHEZZA - ' : ''}proposta EGJ live: ${Math.round(r.area_mm2)} mm2` : 'MODELLO: nessuna proposta, traccia a mano',
+      annotato_il: null, acquisita_il: c.t, origine: c.origine || '' });
+    c.exported = true; await dbPut('catture', c);
+  }
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, m => m === 'T' ? '_' : '');
+  download(new Blob([JSON.stringify({ tool: 'EGJ live', operatore: 'Modello live', esportato: new Date().toISOString(),
+    nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1)], { type: 'application/json' }), `proposte_live_${stamp}.json`);
+  render(); toast(`Esportate ${items.length} immagini + file proposte. Mettili in Drive.`, 4000);
+};
+$('bClear').onclick = async () => {
+  const ne = caps.filter(c => c.sel && !c.exported).length;
+  if (!confirm(ne ? `Ci sono ${ne} catture selezionate non ancora esportate. Svuotare comunque tutto?` : 'Svuotare tutte le catture da questo computer?')) return;
+  for (const c of caps) await dbDel('catture', c.id); caps = []; render();
+};
+
+// ---------------- avvio ----------------
+(async () => {
+  await openDB(); caps = (await dbAll('catture')).sort((a, b) => a.t.localeCompare(b.t)); render();
+  const m = await dbGet('cfg', 'modello'); if (m && m.bytes) loadModelBytes(m.bytes.slice(0), m.name);
+  caps.filter(c => !c.res).forEach(remeasure);
+})();
+</script>
+</body>
+</html>
