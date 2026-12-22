@@ -113,10 +113,10 @@
   function measure(p, w, h) {
     const n = SIZE * SIZE, sx = w / SIZE, sy = h / SIZE, res = { ok: false, motivo: '' };
     const m0 = new Uint8Array(n); for (let i = 0; i < n; i++) m0[i] = p[i] > 0.5 ? 1 : 0;
-    const C0 = components(m0); if (!C0.n) { res.motivo = 'nessun colletto'; return res; }
+    const C0 = components(m0); if (!C0.n) { res.motivo = 'no collar found'; return res; }
     let kb = 1; for (let k = 2; k <= C0.n; k++) if (C0.sizes[k] > C0.sizes[kb]) kb = k;
     const cm = new Uint8Array(n); for (let i = 0; i < n; i++) cm[i] = C0.lab[i] === kb ? 1 : 0;
-    const ell = ellipseFromMask(cm, sx, sy); if (!ell) { res.motivo = 'colletto troppo piccolo'; return res; }
+    const ell = ellipseFromMask(cm, sx, sy); if (!ell) { res.motivo = 'collar too small'; return res; }
     const m1 = new Uint8Array(n); for (let i = 0; i < n; i++) m1[i] = (p[n + i] > 0.5 || cm[i]) ? 1 : 0;
     const C1 = components(m1), ov = new Float64Array(C1.n + 1);
     for (let i = 0; i < n; i++) if (cm[i] && C1.lab[i]) ov[C1.lab[i]]++;
@@ -128,9 +128,9 @@
     const cont = traceContour(comp).map(q => [q[0] * sx, q[1] * sy]);
     const egjPx = polyArea(cont);
     const ep = endpoints(p.subarray(2 * n, 3 * n), sx, sy);
-    if (!ep) { res.motivo = 'bordi dell\'endoscopio non trovati'; return res; }
+    if (!ep) { res.motivo = 'scope edges not found'; return res; }
     const W = Math.hypot(ep[0][0] - ep[1][0], ep[0][1] - ep[1][1]);
-    if (!(egjPx > 0 && W > 0)) { res.motivo = 'misura non valida'; return res; }
+    if (!(egjPx > 0 && W > 0)) { res.motivo = 'invalid measurement'; return res; }
     const area = egjPx / (Math.PI / 4 * W * W) * SC_MM2, ratio = W / ell.major;
     // confidenza: frazione del colletto dentro l'EGJ e picco del canale estremi
     let inside = 0, tot = 0; for (let i = 0; i < n; i++) if (cm[i]) { tot++; if (comp[i]) inside++; }

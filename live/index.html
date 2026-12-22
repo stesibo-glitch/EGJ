@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' blob: data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<!-- Sicurezza: la pagina puo' leggere solo i propri file (stesso sito). Immagini, misure e modello restano sul dispositivo. -->
+<!-- Security: the page can only read its own files (same site). Images, measurements and model stay on this device. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EGJ live</title>
 <style>
@@ -18,93 +18,108 @@
   #dot{width:12px;height:12px;border-radius:50%;background:#555;display:inline-block;vertical-align:middle}
   main{flex:1;display:flex;min-height:0}
   #left{width:310px;padding:8px;border-right:1px solid var(--bd);display:flex;flex-direction:column;gap:8px;overflow:auto}
+  #left>*{flex-shrink:0}
   #prev{width:100%;background:#000;border-radius:8px}
   #right{flex:1;overflow:auto;padding:8px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
   .card{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px}
-  .card.altro{opacity:.6} .card canvas{width:100%;border-radius:6px;background:#000;cursor:zoom-in}
+  .card.other{opacity:.7} .card canvas{width:100%;border-radius:6px;background:#000;cursor:zoom-in}
   .row{display:flex;gap:6px;align-items:center} .big{font-size:22px;font-weight:600}
-  .tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#2c313b} .tag.ok{background:#1f5a3c} .tag.warn{background:#6b4b00} .tag.no{background:#4a2330}
+  .tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#2c313b} .tag.ok{background:#1f5a3c} .tag.warn{background:#6b4b00} .tag.no{background:#4a2330} .tag.man{background:#3d3270}
   h3{margin:14px 0 6px;font-size:14px;color:var(--mu);font-weight:600}
   #modal{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}
   #modal canvas{max-width:95vw;max-height:90vh}
   #roiBox{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;gap:8px}
   #roiCv{max-width:95vw;max-height:80vh;cursor:crosshair;background:#000;touch-action:none}
-  #toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:8px;font-size:13px;display:none;z-index:20}
-  .help{font-size:12.5px;color:var(--mu);line-height:1.45}
-  #left>*{flex-shrink:0}
+  #toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:8px;font-size:14px;display:none;z-index:20}
+  .help{font-size:12.5px;color:var(--mu);line-height:1.45} details.help summary{cursor:pointer;color:var(--tx)}
   #log{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#0b0d11;border:1px solid var(--bd);border-radius:8px;padding:8px;height:260px;min-height:260px;overflow:auto;white-space:pre-wrap;resize:vertical}
-  #log div{padding:2px 0;border-bottom:1px solid #1c2028}
-  details.help summary{cursor:pointer;color:var(--tx)}
-  #log .e{color:#ff7b7b} #log .o{color:#7be3a6}
+  #log div{padding:2px 0;border-bottom:1px solid #1c2028} #log .e{color:#ff7b7b} #log .o{color:#7be3a6}
+  #hero{display:flex;gap:14px;align-items:flex-start;background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:12px}
+  #heroCv{width:min(62%,720px);background:#000;border-radius:8px;cursor:zoom-in}
+  #heroArea{font-size:64px;font-weight:700;line-height:1.05} #heroArea small{font-size:28px;font-weight:600;color:var(--mu)}
+  #heroInfo{font-size:15px;margin-top:6px} #heroTag{display:inline-block;margin-top:8px;font-size:15px}
+  .legend{font-size:13px;margin-top:10px;line-height:1.6} .sw{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:6px}
 </style>
 </head>
 <body>
 <div class="bar">
-  <b>EGJ live</b> <span class="mu">v3.3</span>
-  <button id="bModel">Carica modello</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
-  <span class="mu" id="mStat">modello: non caricato</span>
+  <b>EGJ live</b> <span class="mu">v5</span>
+  <button id="bModel">Load model</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
+  <span class="mu" id="mStat">model: not loaded</span>
   <span style="width:10px"></span>
-  <button id="bStart" class="pri">▶ Avvia cattura</button>
-  <button id="bRoi" disabled>Area video</button>
+  <button id="bStart" class="pri">▶ Start capture</button>
+  <button id="bAuto" disabled title="find the endoscopic video area automatically (the video must be moving)">🎯 Detect video area</button>
+  <button id="bRoi" disabled>Manual area</button>
   <button id="bStop" disabled>■ Stop</button>
-  <span id="dot" title="verde = video in movimento, blu = immagine ferma (freeze)"></span><span class="mu" id="dStat"></span>
-  <select id="sens" title="sensibilità al freeze"><option value="1">freeze: sensibile</option><option value="2" selected>freeze: normale</option><option value="3">freeze: prudente</option></select>
-  <label class="mu"><input type="checkbox" id="tta" checked> doppio passaggio</label>
+  <span id="dot" title="green = video moving, blue = still image (freeze)"></span><span class="mu" id="dStat"></span>
+  <select id="sens" title="freeze sensitivity"><option value="1">freeze: sensitive</option><option value="2" selected>freeze: normal</option><option value="3">freeze: cautious</option></select>
+  <label class="mu"><input type="checkbox" id="tta" checked> double pass</label>
   <span class="grow"></span>
-  <button id="bFile">Carica immagini</button><input type="file" id="fImg" accept="image/*" multiple style="display:none">
-  <button id="bExp" class="pri">Esporta selezionate</button>
-  <button id="bClear">Svuota</button>
+  <button id="bFile">Load images</button><input type="file" id="fImg" accept="image/*" multiple style="display:none">
+  <button id="bExp" class="pri">Export selected</button>
+  <button id="bClear">Clear</button>
 </div>
 <div class="bar" style="padding:4px 8px">
-  <button id="bDir">📁 Cartella di salvataggio</button>
-  <span class="mu" id="dirStat">salvataggio automatico su file: non attivo</span>
+  <button id="bDir">📁 Save folder</button>
+  <span class="mu" id="dirStat">automatic saving to files: off</span>
+  <span style="width:14px"></span><b>Patient:</b><input type="text" id="pcode" placeholder="code" style="width:120px" title="this code is assigned to the next captures">
   <span class="grow"></span>
+  <label class="mu"><input type="checkbox" id="showRej"> show discarded images</label>
+  <span class="mu" id="rejStat"></span>
   <span class="mu" id="cntStat"></span>
 </div>
 <main>
   <div id="left">
     <canvas id="prev" width="290" height="240"></canvas>
-    <div><b class="mu">Diagnostica</b> <button id="bTest" style="padding:3px 8px;font-size:12px">Verifica</button></div>
+    <div><b class="mu">Diagnostics</b> <button id="bTest" style="padding:3px 8px;font-size:12px">Check</button></div>
     <div id="log"></div>
-    <details class="help"><summary><b>Come si usa</b></summary>
-      1. <b>Carica modello</b> (file .onnx da Drive, solo la prima volta: poi resta su questo dispositivo).<br>
-      2. <b>Avvia cattura</b> → scegli la <b>finestra di Endox</b> (se l'anteprima resta nera: <b>Schermo intero</b>).<br>
-      3. <b>Area video</b>: rettangolo sul solo video endoscopico (una volta).<br>
-      4. Durante l'esame: <b>freeze</b> alla massima insufflazione → cattura e misura automatiche.<br>
-      5. A fine esame: <b>codice</b> sulla scheda, controlla, <b>Esporta</b>; poi revisione nell'annotatore (Importa + Conferma).<br>
-      In alternativa: <b>Win+Maiusc+S</b> per catturare a mano, poi <b>Ctrl+V</b> qui. Su iPad: <b>Carica immagini</b>.<br><br>
-      <b>Privacy</b>: nessuna immagine esce dal dispositivo. Le catture restano nel browser finché non le esporti o premi Svuota.
+    <details class="help"><summary><b>How to use</b></summary>
+      1. <b>Load model</b> (.onnx file from Drive, first time only: then it stays on this device).<br>
+      2. <b>📁 Save folder</b>: choose where captures are saved (once; after reopening Chrome confirm with one click).<br>
+      3. <b>Start capture</b> → choose <b>Entire screen</b>. The video area is found automatically (or use <b>🎯 Detect video area</b> while the video is moving).<br>
+      4. Type the <b>Patient</b> code before the exam.<br>
+      5. During the exam: <b>freeze</b> at maximal insufflation in retroflexion. Only images recognised as EGJ are kept and measured; the others are discarded.<br>
+      6. A discarded image that is actually an EGJ: tick <b>show discarded images</b> and press <b>Keep</b>.<br>
+      7. Review: in the annotator load the images of the folder and import <b>proposals_live_&lt;date&gt;.json</b> (written automatically in the same folder).<br><br>
+      <b>Privacy</b>: no image leaves this device. Captures stay in the browser and in the chosen folder.
     </details>
   </div>
   <div id="right">
+    <div id="hero"><canvas id="heroCv" width="640" height="480"></canvas>
+      <div><div id="heroArea">—</div><div id="heroInfo" class="mu">no junction yet: freeze in retroflexion</div><span id="heroTag"></span>
+        <div class="legend mu"><span class="sw" style="background:#ff4fd8"></span>collar (scope width)<br><span class="sw" style="background:#39d98a"></span>junction (measured area)</div></div></div>
     <div class="grid" id="gEgj"></div>
-    <h3 id="hAlt" style="cursor:pointer">▸ Altre foto (non EGJ): 0</h3>
+    <h3 id="hAlt" style="cursor:pointer">▸ Other images: 0</h3>
     <div class="grid" id="gAlt" style="display:none"></div>
   </div>
 </main>
 <div id="modal"><canvas id="mCv"></canvas></div>
-<div id="roiBox"><div class="mu">Trascina un rettangolo attorno al solo video endoscopico, poi premi OK</div><canvas id="roiCv"></canvas>
-  <div class="row"><button id="roiAll">Tutto lo schermo</button><button id="roiOk" class="pri">OK</button></div></div>
+<div id="roiBox"><div class="mu">Drag a rectangle around the endoscopic video only, then press OK</div><canvas id="roiCv"></canvas>
+  <div class="row"><button id="roiAll">Entire screen</button><button id="roiOk" class="pri">OK</button></div></div>
 <div id="toast"></div>
 <video id="vid" muted playsinline style="display:none"></video>
 
 <script src="egj_core.js"></script>
 <script>
 'use strict';
+const VERSION = 'v5';
 const $ = id => document.getElementById(id);
 const toast = (t, ms) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms || 2500); };
 function log(msg, cls) { const d = document.createElement('div'); if (cls) d.className = cls;
-  d.textContent = new Date().toLocaleTimeString('it-IT') + '  ' + msg; $('log').appendChild(d); $('log').scrollTop = 1e9; }
-window.addEventListener('error', e => log('ERRORE pagina: ' + e.message, 'e'));
-window.addEventListener('unhandledrejection', e => log('ERRORE: ' + (e.reason && e.reason.message || e.reason), 'e'));
-if (typeof EGJ === 'undefined') log('egj_core.js non trovato: controlla che sia caricato su GitHub nella stessa cartella', 'e');
+  d.textContent = new Date().toLocaleTimeString('en-GB') + '  ' + msg; $('log').appendChild(d); $('log').scrollTop = 1e9; }
+window.addEventListener('error', e => log('PAGE ERROR: ' + e.message, 'e'));
+window.addEventListener('unhandledrejection', e => log('ERROR: ' + (e.reason && e.reason.message || e.reason), 'e'));
+if (typeof EGJ === 'undefined') log('egj_core.js not found: check that it is uploaded to GitHub in the same folder', 'e');
+const p2 = n => String(n).padStart(2, '0');
+const dayStamp = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const cleanCode = v => (v || '').trim().replace(/[^\w-]/g, '_');
 
-// ---------------- archivio locale (IndexedDB, facoltativo) ----------------
+// ---------------- local storage (IndexedDB, optional) ----------------
 let db = null;
 function openDB() { return new Promise(ok => { try { const r = indexedDB.open('egj_live', 1);
   r.onupgradeneeded = () => { r.result.createObjectStore('catture', { keyPath: 'id' }); r.result.createObjectStore('cfg'); };
-  r.onsuccess = () => { db = r.result; ok(); }; r.onerror = () => { log('archivio locale non disponibile: le catture restano solo finché la pagina è aperta', 'e'); ok(); };
+  r.onsuccess = () => { db = r.result; ok(); }; r.onerror = () => { log('browser storage not available: captures are kept only while the page is open', 'e'); ok(); };
 } catch (e) { ok(); } }); }
 const req = (f) => new Promise(ok => { if (!db) return ok(null); try { const r = f(); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch (e) { ok(null); } });
 const store = (st, mode) => db.transaction(st, mode).objectStore(st);
@@ -113,27 +128,27 @@ const dbGet = (st, k) => req(() => store(st, 'readonly').get(k));
 const dbAll = st => req(() => store(st, 'readonly').getAll()).then(r => r || []);
 const dbDel = (st, k) => req(() => store(st, 'readwrite').delete(k));
 
-// ---------------- motore del modello: worker, con ripiego nella pagina ----------------
+// ---------------- model engine: worker, with in-page fallback ----------------
 let modelReady = false, engine = null; const pending = new Map();
 const CDN = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-let ORT_BASE = null;                                  // 'ort/', '' (file sciolti in live) oppure CDN
+let ORT_BASE = null;
 async function findOrt() {
   if (ORT_BASE !== null) return ORT_BASE;
   const files = ['ort.wasm.min.js', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'];
   for (const b of ['ort/', '']) {
     let ok = true; for (const f of files) { try { const r = await fetch(b + f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) { ok = false; break; } } catch (e) { ok = false; break; } }
-    if (ok) { log('motore ONNX trovato in ' + (b || 'live/') + ' su GitHub', 'o'); return ORT_BASE = b; }
+    if (ok) { log('ONNX engine found in ' + (b || 'live/') + ' on GitHub', 'o'); return ORT_BASE = b; }
   }
-  log('motore ONNX non presente su GitHub: provo a scaricarlo da jsDelivr (serve internet)', 'e');
+  log('ONNX engine not on GitHub: trying to download it from jsDelivr (internet needed)', 'e');
   return ORT_BASE = CDN;
 }
-function setModelState(ok, txt) { modelReady = ok; $('mStat').textContent = 'modello: ' + txt; $('mStat').style.color = ok ? '#7be3a6' : ''; }
+function setModelState(ok, txt) { modelReady = ok; $('mStat').textContent = 'model: ' + txt; $('mStat').style.color = ok ? '#7be3a6' : ''; }
 function makeWorkerEngine() {
   return new Promise(ok => {
-    let w; try { w = new Worker('worker.js'); } catch (e) { log('worker non avviabile: ' + e.message, 'e'); return ok(null); }
+    let w; try { w = new Worker('worker.js'); } catch (e) { log('worker cannot start: ' + e.message, 'e'); return ok(null); }
     const eng = { kind: 'worker', w, onLoaded: null, onFatal: null };
-    const t = setTimeout(() => { log('il worker non risponde: passo al calcolo nella pagina', 'e'); ok(null); }, 30000);
-    w.onerror = e => { log('errore nel worker: ' + (e.message || 'sconosciuto'), 'e'); clearTimeout(t); if (eng.onFatal) eng.onFatal(e.message); else ok(null); };
+    const t = setTimeout(() => { log('worker not responding: switching to in-page computation', 'e'); ok(null); }, 30000);
+    w.onerror = e => { log('worker error: ' + (e.message || 'unknown'), 'e'); clearTimeout(t); if (eng.onFatal) eng.onFatal(e.message); else ok(null); };
     w.onmessage = e => { const m = e.data;
       if (m.type === 'ready') { clearTimeout(t); log(m.info, 'o'); ok(eng); }
       else if (m.type === 'fatal') { log(m.msg, 'e'); clearTimeout(t); if (eng.onFatal) eng.onFatal(m.msg); else ok(null); }
@@ -142,17 +157,16 @@ function makeWorkerEngine() {
     findOrt().then(b => w.postMessage({ type: 'init', base: b }));
     eng.load = bytes => new Promise((res, rej) => { eng.onLoaded = res; eng.onFatal = rej; w.postMessage({ type: 'load', bytes }, [bytes]); });
     eng.run = job => new Promise(res => { pending.set(job.id, res); w.postMessage(Object.assign({ type: 'run' }, job), [job.rgba.buffer]); });
-    ok && 0;
   });
 }
-function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('file non trovato: ' + src)); document.head.appendChild(s); }); }
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('file not found: ' + src)); document.head.appendChild(s); }); }
 async function makePageEngine() {
   const b = await findOrt(); let abs = b === CDN ? CDN : new URL(b || './', location.href).href;
   if (typeof ort === 'undefined') { try { await loadScript(abs + 'ort.wasm.min.js'); } catch (e) { if (abs === CDN) throw e; abs = CDN; await loadScript(CDN + 'ort.wasm.min.js'); } }
   ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmPaths = abs;
-  log('motore ONNX caricato nella pagina (ripiego)', 'o');
+  log('ONNX engine loaded in the page (fallback)', 'o');
   let session = null;
-  return { kind: 'pagina',
+  return { kind: 'page',
     load: async bytes => { const t0 = performance.now(); session = await ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'] }); return { ms: Math.round(performance.now() - t0) }; },
     run: async job => { try { const t0 = performance.now(), S = EGJ.SIZE, i = session.inputNames[0], o = session.outputNames[0];
         const run = async f => (await session.run({ [i]: new ort.Tensor('float32', EGJ.toTensor(job.rgba, f), [1, 3, S, S]) }))[o].data;
@@ -160,59 +174,72 @@ async function makePageEngine() {
         if (r.ok) { r.egj_ok = EGJ.isEGJ(r); Object.assign(r, EGJ.collarPolys(r.ellisse, r.estremi)); } r.ms = Math.round(performance.now() - t0);
         return { type: 'result', r }; } catch (e) { return { type: 'error', msg: e.message }; } } };
 }
-async function getEngine() { if (engine) return engine; engine = await makeWorkerEngine(); if (!engine) { try { engine = await makePageEngine(); } catch (e) { log('ripiego non riuscito: ' + e.message, 'e'); engine = null; } } return engine; }
+async function getEngine() { if (engine) return engine; engine = await makeWorkerEngine(); if (!engine) { try { engine = await makePageEngine(); } catch (e) { log('fallback failed: ' + e.message, 'e'); engine = null; } } return engine; }
+let modelName = '';
 async function loadModel(bytes, name) {
-  setModelState(false, 'caricamento…'); log('carico il modello ' + name + ' (' + (bytes.byteLength / 1e6).toFixed(1) + ' MB)');
+  setModelState(false, 'loading…'); log('loading model ' + name + ' (' + (bytes.byteLength / 1e6).toFixed(1) + ' MB)');
   const copy = bytes.slice(0);
-  let eng = await getEngine(); if (!eng) { setModelState(false, 'ERRORE (vedi diagnostica)'); return; }
-  try { const m = await eng.load(bytes); log(`modello pronto in ${(m.ms / 1000).toFixed(1)} s (${eng.kind})`, 'o'); }
+  let eng = await getEngine(); if (!eng) { setModelState(false, 'ERROR (see diagnostics)'); return; }
+  try { const m = await eng.load(bytes); log(`model ready in ${(m.ms / 1000).toFixed(1)} s (${eng.kind})`, 'o'); }
   catch (e) {
-    log('caricamento nel ' + eng.kind + ' non riuscito: ' + (e && e.message || e), 'e');
-    if (eng.kind === 'worker') { try { engine = await makePageEngine(); const m = await engine.load(copy); log(`modello pronto in ${(m.ms / 1000).toFixed(1)} s (pagina)`, 'o'); }
-      catch (e2) { log('anche il ripiego non riesce: ' + (e2 && e2.message || e2), 'e'); setModelState(false, 'ERRORE (vedi diagnostica)'); return; } }
-    else { setModelState(false, 'ERRORE (vedi diagnostica)'); return; }
+    log('loading in ' + eng.kind + ' failed: ' + (e && e.message || e), 'e');
+    if (eng.kind === 'worker') { try { engine = await makePageEngine(); const m = await engine.load(copy); log(`model ready in ${(m.ms / 1000).toFixed(1)} s (page)`, 'o'); }
+      catch (e2) { log('fallback failed too: ' + (e2 && e2.message || e2), 'e'); setModelState(false, 'ERROR (see diagnostics)'); return; } }
+    else { setModelState(false, 'ERROR (see diagnostics)'); return; }
   }
-  setModelState(true, name); toast('Modello pronto'); processQueue();
+  modelName = name; setModelState(true, name); toast('Model ready'); processQueue();
 }
 $('bModel').onclick = () => $('fModel').click();
 $('fModel').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  const b = await f.arrayBuffer(); if (b.byteLength < 1e6) { log('il file scelto non sembra il modello (' + b.byteLength + ' byte)', 'e'); return; }
+  const b = await f.arrayBuffer(); if (b.byteLength < 1e6) { log('the chosen file does not look like the model (' + b.byteLength + ' bytes)', 'e'); return; }
   await dbPut('cfg', { name: f.name, bytes: b.slice(0) }, 'modello'); loadModel(b, f.name); };
 $('bTest').onclick = async () => {
-  if (!modelReady) { log('prima carica il modello', 'e'); return; }
+  if (!modelReady) { log('load the model first', 'e'); return; }
   const S = EGJ.SIZE, rgba = new Uint8ClampedArray(S * S * 4).fill(128); for (let i = 3; i < rgba.length; i += 4) rgba[i] = 255;
   const m = await engine.run({ id: 'test', rgba, w: 500, h: 460, tta: $('tta').checked });
-  if (m.type === 'result') log(`verifica OK: calcolo in ${(m.r.ms / 1000).toFixed(1)} s (immagine grigia: atteso "non EGJ" → ${m.r.ok ? (m.r.egj_ok ? 'EGJ' : 'non EGJ') : m.r.motivo})`, 'o');
-  else log('verifica non riuscita: ' + m.msg, 'e');
+  if (m.type === 'result') log(`check OK: computed in ${(m.r.ms / 1000).toFixed(1)} s (grey image: expected "not EGJ" → ${m.r.ok ? (m.r.egj_ok ? 'EGJ' : 'not EGJ') : m.r.motivo})`, 'o');
+  else log('check failed: ' + m.msg, 'e');
 };
 
-// ---------------- catture ----------------
-let caps = []; const queue = []; let busy = false;
+// ---------------- captures ----------------
+// capture: {id, t, w, h, blob, res (model), corr (future: corrected measurement), code, sel, kept, origin, saved, exported}
+let caps = []; const queue = []; let busy = false; let rejected = 0, rejList = [];
 async function decode(blob) {
   if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) {} }
-  return await new Promise((ok, ko) => { const im = new Image(), u = URL.createObjectURL(blob); im.onload = () => ok(im); im.onerror = () => ko(new Error('immagine non leggibile')); im.src = u; });
+  return await new Promise((ok, ko) => { const im = new Image(), u = URL.createObjectURL(blob); im.onload = () => ok(im); im.onerror = () => ko(new Error('unreadable image')); im.src = u; });
 }
 const dims = im => [im.naturalWidth || im.width, im.naturalHeight || im.height];
 function canvasToBlob(cv) { return new Promise(ok => cv.toBlob(b => ok(b), 'image/jpeg', 0.95)); }
-async function addCapture(srcCanvas, origine) {
+async function addCapture(srcCanvas, origin) {
   const w = srcCanvas.width, h = srcCanvas.height, S = EGJ.SIZE;
   const small = document.createElement('canvas'); small.width = S; small.height = S;
   const sc = small.getContext('2d'); sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = 'high'; sc.drawImage(srcCanvas, 0, 0, S, S);
   const rgba = sc.getImageData(0, 0, S, S).data.slice();
   const blob = await canvasToBlob(srcCanvas);
-  const c = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), t: new Date().toISOString(), w, h, blob, res: null, code: '', sel: false, origine };
-  caps.push(c); await dbPut('catture', c); render(); queue.push({ c, rgba }); processQueue();
+  const c = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), t: new Date().toISOString(), w, h, blob, res: null, corr: null, code: cleanCode($('pcode').value), sel: false, kept: false, origin };
+  caps.push(c); render(); queue.push({ c, rgba }); processQueue();
 }
 async function processQueue() {
   if (busy || !modelReady || !queue.length) return; busy = true;
   try {
     const { c, rgba } = queue.shift();
     const m = await engine.run({ id: c.id, rgba, w: c.w, h: c.h, tta: $('tta').checked });
-    c.res = m.type === 'result' ? m.r : { ok: false, motivo: 'errore: ' + m.msg };
-    if (m.type !== 'result') log('misura non riuscita: ' + m.msg, 'e');
-    c.sel = !!(c.res.ok && c.res.egj_ok); await dbPut('catture', c); await saveToDir(c); render();
-  } catch (e) { log('errore nella misura: ' + e.message, 'e'); }
+    c.res = m.type === 'result' ? m.r : { ok: false, motivo: 'error: ' + m.msg };
+    if (m.type !== 'result') log('measurement failed: ' + m.msg, 'e');
+    c.res.model = modelName;
+    c.sel = !!(c.res.ok && c.res.egj_ok);
+    if (!c.sel && c.origin === 'freeze') {                       // not an EGJ in retroflexion: discarded (not saved)
+      caps = caps.filter(x => x !== c); rejected++; rejList.unshift(c); rejList = rejList.slice(0, 20);
+      $('rejStat').textContent = `discarded: ${rejected}`; log('freeze discarded (not recognised as EGJ in retroflexion)'); render();
+    } else { await keepCapture(c); if (c.sel) { drawHero(c); toast(`EGJ: ${Math.round(c.res.area_mm2)} mm²`, 3500); } }
+  } catch (e) { log('measurement error: ' + e.message, 'e'); }
   busy = false; processQueue();
+}
+async function keepCapture(c) { if (!caps.includes(c)) caps.push(c); await dbPut('catture', c); await saveToDir(c); render(); }
+async function rescue(c) {                                        // the operator says: this is an EGJ
+  rejList = rejList.filter(x => x !== c); c.kept = true; c.sel = true; caps.push(c); caps.sort((a, b) => a.t.localeCompare(b.t));
+  await keepCapture(c); log('discarded image kept by the operator' + (c.res && c.res.ok ? '' : ' (no model proposal: trace it in the annotator)'), 'o');
+  if (c.res && c.res.ok) drawHero(c);
 }
 async function remeasure(c) {
   const img = await decode(c.blob), cv = document.createElement('canvas'); cv.width = EGJ.SIZE; cv.height = EGJ.SIZE;
@@ -220,61 +247,82 @@ async function remeasure(c) {
   queue.push({ c, rgba: x.getImageData(0, 0, EGJ.SIZE, EGJ.SIZE).data.slice() }); processQueue();
 }
 
-// ---------------- schede ----------------
+// ---------------- cards and large result panel ----------------
 function drawOverlay(ctx, c, img, W, H) {
   ctx.drawImage(img, 0, 0, W, H); const r = c.res; if (!r || !r.ok) return;
   const s = W / c.w, poly = (p, close) => { if (!p || !p.length) return; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0] * s, q[1] * s) : ctx.moveTo(q[0] * s, q[1] * s)); if (close) ctx.closePath(); ctx.stroke(); };
   ctx.lineWidth = Math.max(1.5, W / 250); ctx.strokeStyle = '#39d98a'; poly(r.egj, true);
   ctx.strokeStyle = '#ff4fd8'; if (r.arco) { ctx.lineWidth *= 1.6; poly(r.arco, false); } else poly(r.endoscopio, true);
 }
-async function cardCanvas(c, cv) { try { const img = await decode(c.blob); cv.width = 480; cv.height = Math.round(480 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height); } catch (e) { log('anteprima non disponibile: ' + e.message, 'e'); } }
+async function cardCanvas(c, cv) { try { const img = await decode(c.blob); cv.width = 480; cv.height = Math.round(480 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height); } catch (e) { log('preview not available: ' + e.message, 'e'); } }
 function render() {
   const gE = $('gEgj'), gA = $('gAlt'); gE.innerHTML = ''; gA.innerHTML = ''; let nA = 0;
-  [...caps].reverse().forEach(c => {
-    const r = c.res, isE = r && r.ok && r.egj_ok, d = document.createElement('div'); d.className = 'card' + (r && !isE ? ' altro' : '');
+  const list = [...caps].reverse().map(c => [c, false]).concat($('showRej').checked ? rejList.map(c => [c, true]) : []);
+  for (const [c, isRej] of list) {
+    const r = c.res, isE = !isRej && (c.sel || (r && r.ok && r.egj_ok)), d = document.createElement('div'); d.className = 'card' + (!isE && r ? ' other' : '');
     const cv = document.createElement('canvas'); cardCanvas(c, cv); cv.onclick = () => openModal(c); d.appendChild(cv);
     const row1 = document.createElement('div'); row1.className = 'row';
     const big = document.createElement('span'); big.className = 'big'; big.textContent = !r ? '…' : r.ok ? Math.round(r.area_mm2) + ' mm²' : '—';
-    const tag = document.createElement('span'); tag.className = 'tag ' + (!r ? '' : isE ? (r.dubbia ? 'warn' : 'ok') : 'no');
-    tag.textContent = !r ? (modelReady ? 'in calcolo' : 'manca il modello') : isE ? (r.dubbia ? 'CONTROLLA LARGHEZZA' : 'EGJ') : (r.ok ? 'non EGJ?' : (r.motivo || 'non EGJ'));
+    const tag = document.createElement('span');
+    if (isRej) { tag.className = 'tag no'; tag.textContent = 'discarded: ' + (r && r.ok ? 'not EGJ?' : (r && r.motivo || 'not EGJ')); }
+    else if (!r) { tag.className = 'tag'; tag.textContent = modelReady ? 'measuring' : 'model missing'; }
+    else if (c.kept) { tag.className = 'tag man'; tag.textContent = 'kept by operator'; }
+    else if (isE) { tag.className = 'tag ' + (r.dubbia ? 'warn' : 'ok'); tag.textContent = r.dubbia ? 'CHECK WIDTH' : 'EGJ'; }
+    else { tag.className = 'tag no'; tag.textContent = r.ok ? 'not EGJ?' : (r.motivo || 'not EGJ'); }
     row1.append(big, tag); d.appendChild(row1);
     const row2 = document.createElement('div'); row2.className = 'row';
-    const code = document.createElement('input'); code.type = 'text'; code.placeholder = 'codice paziente'; code.value = c.code; code.style.flex = '1'; code.style.minWidth = '0';
-    code.onchange = async () => { c.code = code.value.trim().replace(/[^\w-]/g, '_'); code.value = c.code; await dbPut('catture', c); await saveToDir(c); render(); };
-    const sel = document.createElement('label'); sel.className = 'mu'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c.sel;
-    cb.onchange = async () => { c.sel = cb.checked; await dbPut('catture', c); }; sel.append(cb, ' esporta');
-    const del = document.createElement('button'); del.textContent = '🗑'; del.title = 'elimina';
-    del.onclick = async () => { if (!confirm('Eliminare questa cattura?')) return; caps = caps.filter(x => x !== c); await dbDel('catture', c.id); render(); };
-    row2.append(code, sel, del); d.appendChild(row2);
+    if (isRej) {
+      const keep = document.createElement('button'); keep.className = 'pri'; keep.textContent = '✓ Keep: it is an EGJ'; keep.style.flex = '1'; keep.onclick = () => rescue(c);
+      row2.append(keep);
+    } else {
+      const code = document.createElement('input'); code.type = 'text'; code.placeholder = 'patient code'; code.value = c.code; code.style.flex = '1'; code.style.minWidth = '0';
+      code.onchange = async () => { c.code = cleanCode(code.value); code.value = c.code; await dbPut('catture', c); await saveToDir(c); render(); };
+      const sel = document.createElement('label'); sel.className = 'mu'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c.sel;
+      cb.onchange = async () => { c.sel = cb.checked; await dbPut('catture', c); await writeProposals(); }; sel.append(cb, ' include');
+      const del = document.createElement('button'); del.textContent = '🗑'; del.title = 'delete';
+      del.onclick = async () => { if (!confirm('Delete this capture?')) return; caps = caps.filter(x => x !== c); await dbDel('catture', c.id); await writeProposals(); render(); };
+      row2.append(code, sel, del);
+    }
+    d.appendChild(row2);
     const t = document.createElement('div'); t.className = 'mu';
-    t.textContent = new Date(c.t).toLocaleString('it-IT') + (c.origine ? ' · ' + c.origine : '') + (c.saved ? ' · salvata su file' : '') + (c.exported ? ' · esportata' : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
+    t.textContent = new Date(c.t).toLocaleString('en-GB') + (c.origin ? ' · ' + c.origin : '') + (c.saved ? ' · saved' : '') + (c.exported ? ' · exported' : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
     d.appendChild(t);
     if (isE || !r) gE.appendChild(d); else { gA.appendChild(d); nA++; }
-  });
-  $('hAlt').textContent = ($('gAlt').style.display === 'none' ? '▸' : '▾') + ' Altre foto (non EGJ): ' + nA;
-  if (typeof updCount === 'function') updCount();
+  }
+  $('hAlt').textContent = ($('gAlt').style.display === 'none' ? '▸' : '▾') + ' Other images: ' + nA;
+  updCount();
 }
+$('showRej').onchange = () => { if ($('showRej').checked) $('gAlt').style.display = 'grid'; render(); };
 $('hAlt').onclick = () => { $('gAlt').style.display = $('gAlt').style.display === 'none' ? 'grid' : 'none'; render(); };
+async function drawHero(c) {
+  try { const img = await decode(c.blob), cv = $('heroCv'); cv.width = 720; cv.height = Math.round(720 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height);
+    cv.onclick = () => openModal(c); const r = c.res;
+    $('heroArea').innerHTML = `${Math.round(r.area_mm2)} <small>mm²</small>`;
+    $('heroInfo').textContent = `${c.code ? 'patient ' + c.code + ' · ' : ''}${new Date(c.t).toLocaleTimeString('en-GB')}`;
+    $('heroTag').className = 'tag ' + (c.kept ? 'man' : r.dubbia ? 'warn' : 'ok'); $('heroTag').textContent = c.kept ? 'kept by operator' : r.dubbia ? 'CHECK WIDTH' : 'junction recognised';
+  } catch (e) { log('large panel not updated: ' + e.message, 'e'); }
+}
 async function openModal(c) { const img = await decode(c.blob), cv = $('mCv'); cv.width = c.w; cv.height = c.h; drawOverlay(cv.getContext('2d'), c, img, c.w, c.h); $('modal').style.display = 'flex'; }
 $('modal').onclick = () => $('modal').style.display = 'none';
 
-// ---------------- cattura dello schermo + freeze ----------------
+// ---------------- screen capture + freeze ----------------
 const vid = $('vid'); let stream = null, loop = null;
-let roi = null; try { roi = JSON.parse(localStorage.getItem('egj_roi') || 'null'); } catch (e) {}
+let roi = null; try { roi = JSON.parse(localStorage.getItem('egj_live_roi') || 'null'); } catch (e) {}
 const canCapture = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
-if (!canCapture) { $('bStart').disabled = true; $('bStart').title = 'Cattura dello schermo non disponibile su questo dispositivo (es. iPad): usa Carica immagini'; }
+if (!canCapture) { $('bStart').disabled = true; $('bStart').title = 'Screen capture not available on this device (e.g. iPad): use Load images'; }
 $('bStart').onclick = async () => {
-  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); }
-  catch (e) { log('cattura annullata o non permessa: ' + e.message, 'e'); return; }
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
+  catch (e) { log('capture cancelled or not allowed: ' + e.message, 'e'); return; }
   vid.srcObject = stream; try { await vid.play(); } catch (e) {}
   stream.getVideoTracks()[0].onended = stop;
-  $('bStop').disabled = false; $('bRoi').disabled = false; $('bStart').disabled = true;
-  log('cattura avviata' + (modelReady ? '' : ' (carica il modello: le catture verranno misurate appena pronto)'), 'o');
-  if (!roi) setTimeout(openRoi, 700);
+  $('bStop').disabled = false; $('bRoi').disabled = false; $('bAuto').disabled = false; $('bStart').disabled = true;
+  log('capture started' + (modelReady ? '' : ' (load the model: captures will be measured as soon as it is ready)'), 'o');
+  setTimeout(() => log(`screen captured at ${vid.videoWidth}×${vid.videoHeight}`), 800);
+  if (!roi) setTimeout(autoRoi, 1200);
   startLoop();
 };
 function stop() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(loop); loop = null;
-  $('bStop').disabled = true; $('bRoi').disabled = true; $('bStart').disabled = !canCapture; $('dot').style.background = '#555'; $('dStat').textContent = ''; log('cattura fermata'); }
+  $('bStop').disabled = true; $('bRoi').disabled = true; $('bAuto').disabled = true; $('bStart').disabled = !canCapture; $('dot').style.background = '#555'; $('dStat').textContent = ''; log('capture stopped'); }
 $('bStop').onclick = stop;
 function roiRect() { const W = vid.videoWidth, H = vid.videoHeight; if (!roi) return [0, 0, W, H];
   return [Math.round(roi[0] * W), Math.round(roi[1] * H), Math.max(8, Math.round(roi[2] * W)), Math.max(8, Math.round(roi[3] * H))]; }
@@ -288,25 +336,25 @@ function startLoop() {
     const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * h / w); pc.drawImage(vid, x, y, w, h, 0, 0, pv.width, pv.height);
     tctx.drawImage(vid, x, y, w, h, 0, 0, 64, 64); const d = tctx.getImageData(0, 0, 64, 64).data, g = new Float32Array(4096); let mean = 0;
     for (let i = 0; i < 4096; i++) { g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; mean += g[i]; } mean /= 4096;
-    if (mean < 3 && !blackWarned) { blackWarned = true; log('l\'anteprima è nera: ferma e riavvia scegliendo "Schermo intero"', 'e'); }
+    if (mean < 3 && !blackWarned) { blackWarned = true; log('preview is black: stop and restart choosing "Entire screen"', 'e'); }
     if (prevG) {
       const diff = EGJ.frameDiff(g, prevG), [tS, tM] = TH[$('sens').value];
       if (diff < tS) { stillN++; moveN = 0; } else if (diff > tM) { moveN++; stillN = 0; } else { stillN = 0; }
       if (moveN >= 2) armed = true;
       const frozen = stillN >= 5;
       $('dot').style.background = frozen ? '#3b82f6' : '#39d98a'; $('dStat').textContent = diff.toFixed(1);
-      const nuova = !lastCapG || EGJ.frameDiff(g, lastCapG) > 4;      // immagine diversa dall'ultima catturata (foto ferme)
-      if (frozen && mean > 20 && (nuova || armed)) {   // oppure nuovo freeze dopo che il video si e' mosso
+      const fresh = !lastCapG || EGJ.frameDiff(g, lastCapG) > 4;
+      if (frozen && mean > 20 && (fresh || armed)) {
         armed = false; lastCapG = g;
         const full = document.createElement('canvas'); full.width = w; full.height = h; full.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h);
-        addCapture(full, 'freeze'); toast('Freeze catturato'); log('freeze catturato');
+        addCapture(trimBlack(full), 'freeze'); log('freeze: analysing…');
       }
     }
     prevG = g;
   }, 100);
 }
 let drag = null, roiTmp = null;
-function openRoi() { if (!vid.videoWidth) { log('nessun video ancora: riprova tra un attimo', 'e'); return; } const cv = $('roiCv'); cv.width = vid.videoWidth; cv.height = vid.videoHeight;
+function openRoi() { if (!vid.videoWidth) { log('no video yet: try again in a moment', 'e'); return; } const cv = $('roiCv'); cv.width = vid.videoWidth; cv.height = vid.videoHeight;
   roiTmp = roi ? roi.slice() : null; drawRoi(); $('roiBox').style.display = 'flex'; }
 function drawRoi() { const cv = $('roiCv'), x = cv.getContext('2d'); x.drawImage(vid, 0, 0); if (!roiTmp) return;
   x.fillStyle = '#0008'; x.fillRect(0, 0, cv.width, cv.height); const [a, b, c, d] = [roiTmp[0] * cv.width, roiTmp[1] * cv.height, roiTmp[2] * cv.width, roiTmp[3] * cv.height];
@@ -315,98 +363,152 @@ const rpos = e => { const cv = $('roiCv'), r = cv.getBoundingClientRect(); retur
 $('roiCv').onpointerdown = e => { drag = rpos(e); $('roiCv').setPointerCapture(e.pointerId); };
 $('roiCv').onpointermove = e => { if (!drag) return; const p = rpos(e); roiTmp = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])]; drawRoi(); };
 $('roiCv').onpointerup = () => { drag = null; };
-$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; try { localStorage.setItem('egj_roi', JSON.stringify(roi)); } catch (e) {} $('roiBox').style.display = 'none'; lastCapG = null; log(roi ? 'area video impostata' : 'area video: tutto lo schermo'); };
+$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; try { localStorage.setItem('egj_live_roi', JSON.stringify(roi)); } catch (e) {} $('roiBox').style.display = 'none'; lastCapG = null; log(roi ? 'video area set' : 'video area: entire screen'); };
 $('roiAll').onclick = () => { roiTmp = null; drawRoi(); };
 $('bRoi').onclick = openRoi;
+// automatic video area: the only region of the screen that moves
+let autoBusy = false;
+async function autoRoi() {
+  if (autoBusy || !vid.videoWidth) return; autoBusy = true; log('looking for the endoscopic video area (2-3 seconds, the video must be moving)…');
+  const W = 192, H = Math.max(8, Math.round(192 * vid.videoHeight / vid.videoWidth)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d', { willReadFrequently: true }), N = 28, sum = new Float32Array(W * H), sq = new Float32Array(W * H);
+  for (let k = 0; k < N; k++) { cx.drawImage(vid, 0, 0, W, H); const d = cx.getImageData(0, 0, W, H).data;
+    for (let i = 0; i < W * H; i++) { const g = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; sum[i] += g; sq[i] += g * g; }
+    await new Promise(r => setTimeout(r, 100)); }
+  const mov = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const m = sum[i] / N; mov[i] = (sq[i] / N - m * m) > 25 ? 1 : 0; }
+  const run = a => { let b = [0, 0], st = -1; for (let i = 0; i <= a.length; i++) { const v = i < a.length && a[i]; if (v && st < 0) st = i; if (!v && st >= 0) { if (i - st > b[1] - b[0]) b = [st, i]; st = -1; } } return b; };
+  const colF = [], rowF = [];
+  for (let x = 0; x < W; x++) { let c = 0; for (let y = 0; y < H; y++) c += mov[y * W + x]; colF.push(c / H > 0.12); }
+  const [x0, x1] = run(colF);
+  for (let y = 0; y < H; y++) { let c = 0; for (let x = x0; x < x1; x++) c += mov[y * W + x]; rowF.push(x1 > x0 && c / (x1 - x0) > 0.12); }
+  const [y0, y1] = run(rowF); autoBusy = false;
+  if ((x1 - x0) * (y1 - y0) < 0.02 * W * H) { log('no moving area found: with the endoscopic video visible and moving press "Detect video area", or use "Manual area"', 'e'); return; }
+  const pad = 0.01; roi = [Math.max(0, x0 / W - pad), Math.max(0, y0 / H - pad), Math.min(1, (x1 - x0) / W + 2 * pad), Math.min(1, (y1 - y0) / H + 2 * pad)];
+  try { localStorage.setItem('egj_live_roi', JSON.stringify(roi)); } catch (e) {} lastCapG = null;
+  log(`video area found: ${Math.round(roi[2] * vid.videoWidth)}×${Math.round(roi[3] * vid.videoHeight)} px (check the preview on the left)`, 'o');
+}
+$('bAuto').onclick = autoRoi;
+// fine crop: removes black borders around the endoscopic field
+function trimBlack(src) {
+  const w = src.width, h = src.height, S = 160, sh = Math.max(8, Math.round(S * h / w)), t = document.createElement('canvas'); t.width = S; t.height = sh;
+  const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, S, sh); const d = x.getImageData(0, 0, S, sh).data;
+  const lum = (i) => 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+  const colOk = c => { let n = 0; for (let y = 0; y < sh; y++) if (lum(y * S + c) > 18) n++; return n / sh > 0.08; };
+  const rowOk = r => { let n = 0; for (let c = 0; c < S; c++) if (lum(r * S + c) > 18) n++; return n / S > 0.08; };
+  let a = 0, b = S - 1, c = 0, e = sh - 1; while (a < b && !colOk(a)) a++; while (b > a && !colOk(b)) b--; while (c < e && !rowOk(c)) c++; while (e > c && !rowOk(e)) e--;
+  const X = Math.floor(a * w / S), Y = Math.floor(c * h / sh), W2 = Math.ceil((b - a + 1) * w / S), H2 = Math.ceil((e - c + 1) * h / sh);
+  if (W2 * H2 < 0.15 * w * h || (W2 > 0.97 * w && H2 > 0.97 * h)) return src;
+  const o = document.createElement('canvas'); o.width = Math.min(W2, w - X); o.height = Math.min(H2, h - Y); o.getContext('2d').drawImage(src, X, Y, o.width, o.height, 0, 0, o.width, o.height); return o;
+}
 
-// ---------------- immagini incollate o caricate ----------------
-async function fromBlob(blob, origine) {
-  try { const img = await decode(blob), [w, h] = dims(img), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0); await addCapture(cv, origine); }
-  catch (e) { log('immagine non caricata (' + origine + '): ' + e.message, 'e'); }
+// ---------------- pasted or loaded images ----------------
+async function fromBlob(blob, origin) {
+  try { const img = await decode(blob), [w, h] = dims(img), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0); await addCapture(trimBlack(cv), origin); }
+  catch (e) { log('image not loaded (' + origin + '): ' + e.message, 'e'); }
 }
 document.addEventListener('paste', e => { if (e.target.tagName === 'INPUT') return; let n = 0;
-  for (const it of (e.clipboardData && e.clipboardData.items) || []) if (it.type.startsWith('image/')) { n++; fromBlob(it.getAsFile(), 'incollata'); }
-  if (n) toast('Immagine incollata'); });
+  for (const it of (e.clipboardData && e.clipboardData.items) || []) if (it.type.startsWith('image/')) { n++; fromBlob(it.getAsFile(), 'pasted'); }
+  if (n) toast('Image pasted'); });
 $('bFile').onclick = () => $('fImg').click();
-$('fImg').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; log('carico ' + fs.length + ' immagini'); for (const f of fs) await fromBlob(f, f.name); };
+$('fImg').onchange = async e => { const fs = [...e.target.files]; e.target.value = ''; log('loading ' + fs.length + ' images'); for (const f of fs) await fromBlob(f, f.name); };
 
-// ---------------- esportazione ----------------
+// ---------------- proposals for the annotator (same format as the annotator) ----------------
+const r1 = v => Math.round(v * 10) / 10, P = a => a ? a.map(q => [r1(q[0]), r1(q[1])]) : null;
+function baseName(c) { const d = new Date(c.t); return `EGJlive_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}_${c.id.slice(-4)}`; }
+function proposalItem(c, fileName) {
+  const r = c.res || {}, ok = !!r.ok;
+  return { file: fileName, larghezza: c.w, altezza: c.h, endoscopio: ok ? P(r.endoscopio) : null, egj: ok ? P(r.egj) : null,
+    colletto_arco_anteriore: ok ? P(r.arco) : null, colletto_W_px: ok ? r1(r.W_px) : null, colletto_h_px: ok ? r1(r.ellisse.minor / 2) : null,
+    obliqua: false, sfocata: false, non_annotabile: false,
+    nota: ok ? `${r.dubbia ? 'CHECK WIDTH - ' : ''}${c.kept ? 'KEPT BY OPERATOR - ' : ''}EGJ live proposal: ${Math.round(r.area_mm2)} mm2${c.code ? ' - patient ' + c.code : ''}` : `MODEL: no proposal, trace by hand${c.code ? ' - patient ' + c.code : ''}`,
+    annotato_il: null, acquisita_il: c.t, origine: c.origin || '', codice_paziente: c.code || '', modello: r.model || '' };
+}
+
+// ---------------- export (downloads) ----------------
 function download(blob, name) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
-const r1 = v => Math.round(v * 10) / 10;
 $('bExp').onclick = async () => {
   const s = caps.filter(c => c.sel);
-  if (!s.length) { toast('Nessuna cattura selezionata'); return; }
-  const noCode = s.filter(c => !c.code); if (noCode.length) { toast(`Manca il codice paziente su ${noCode.length} catture selezionate`, 4000); return; }
+  if (!s.length) { toast('No capture selected'); return; }
+  const noCode = s.filter(c => !c.code); if (noCode.length) { toast(`Patient code missing on ${noCode.length} selected captures`, 4000); return; }
   const per = {}; s.forEach(c => per[c.code] = (per[c.code] || 0) + 1); const k = {}, items = [];
   for (const c of s) {
     k[c.code] = (k[c.code] || 0) + 1; const name = per[c.code] > 1 ? `${c.code}_${k[c.code]}.jpg` : `${c.code}.jpg`;
     download(c.blob, name); await new Promise(r => setTimeout(r, 300));
-    const r = c.res || {}, ok = !!r.ok, P = a => a ? a.map(q => [r1(q[0]), r1(q[1])]) : null;
-    items.push({ file: name, larghezza: c.w, altezza: c.h, endoscopio: ok ? P(r.endoscopio) : null, egj: ok ? P(r.egj) : null,
-      colletto_arco_anteriore: ok ? P(r.arco) : null, colletto_W_px: ok ? r1(r.W_px) : null, colletto_h_px: ok ? r1(r.ellisse.minor / 2) : null,
-      obliqua: false, sfocata: false, non_annotabile: false,
-      nota: ok ? `${r.dubbia ? 'CONTROLLA LARGHEZZA - ' : ''}proposta EGJ live: ${Math.round(r.area_mm2)} mm2` : 'MODELLO: nessuna proposta, traccia a mano',
-      annotato_il: null, acquisita_il: c.t, origine: c.origine || '' });
-    c.exported = true; await dbPut('catture', c);
+    items.push(proposalItem(c, name)); c.exported = true; await dbPut('catture', c);
   }
-  const d = new Date(), p2 = n => String(n).padStart(2, '0'), stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`;
-  download(new Blob([JSON.stringify({ tool: 'EGJ live', operatore: 'Modello live', esportato: d.toISOString(), nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1)], { type: 'application/json' }), `proposte_live_${stamp}.json`);
-  render(); toast(`Esportate ${items.length} immagini + file proposte`, 4000); log(`esportate ${items.length} immagini + proposte_live_${stamp}.json`, 'o');
+  const d = new Date(), stamp = `${dayStamp(d)}_${p2(d.getHours())}${p2(d.getMinutes())}`;
+  download(new Blob([JSON.stringify({ tool: 'EGJ live ' + VERSION, operatore: 'Modello live', esportato: d.toISOString(), nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1)], { type: 'application/json' }), `proposals_live_${stamp}.json`);
+  render(); toast(`Exported ${items.length} images + proposals file`, 4000); log(`exported ${items.length} images + proposals_live_${stamp}.json`, 'o');
 };
 $('bClear').onclick = async () => {
-  const ne = caps.filter(c => c.sel && !c.exported).length;
-  if (!confirm(ne ? `Ci sono ${ne} catture selezionate non ancora esportate. Svuotare comunque tutto?` : 'Svuotare tutte le catture da questo dispositivo?')) return;
-  for (const c of caps) await dbDel('catture', c.id); caps = []; render();
+  const ns = caps.filter(c => !c.saved && !c.exported).length;
+  if (!confirm(ns ? `${ns} captures are not saved to files yet. Clear everything anyway?` : 'Clear all captures from this browser? (files already saved in the folder are not touched)')) return;
+  for (const c of caps) await dbDel('catture', c.id); caps = []; rejList = []; render();
 };
 
-// ---------------- salvataggio automatico su file (cartella scelta dall'utente) ----------------
+// ---------------- automatic saving to the chosen folder ----------------
 let dirHandle = null, dirOK = false;
 const canDir = !!window.showDirectoryPicker;
-const p2 = n => String(n).padStart(2, '0');
-function baseName(c) { const d = new Date(c.t); return `EGJlive_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}_${c.id.slice(-4)}`; }
-function setDirState(ok, txt) { dirOK = ok; $('dirStat').textContent = 'salvataggio automatico su file: ' + txt; $('dirStat').style.color = ok ? '#7be3a6' : '#ffb020'; updCount(); }
+function setDirState(ok, txt) { dirOK = ok; $('dirStat').textContent = 'automatic saving to files: ' + txt; $('dirStat').style.color = ok ? '#7be3a6' : '#ffb020'; updCount(); }
 async function writeFile(name, data) { const fh = await dirHandle.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(data); await w.close(); }
 async function saveToDir(c) {
   if (!dirOK || !dirHandle) return;
   try {
     const b = baseName(c), r = c.res || {};
     if (!c.savedImg) { await writeFile(b + '.jpg', c.blob); c.savedImg = true; }
-    const info = { file_immagine: b + '.jpg', codice_paziente: c.code || '', acquisita_il: c.t, origine: c.origine || '', larghezza: c.w, altezza: c.h,
-      area_mm2: r.ok ? Math.round(r.area_mm2) : null, riconosciuta_EGJ: !!(r.ok && r.egj_ok), controlla_larghezza: !!r.dubbia, motivo: r.ok ? '' : (r.motivo || ''),
-      egj: r.ok ? r.egj : null, colletto_arco_anteriore: r.ok ? r.arco : null, endoscopio: r.ok ? r.endoscopio : null, colletto_W_px: r.ok ? r.W_px : null, colletto_h_px: r.ok ? r.ellisse.minor / 2 : null };
-    await writeFile(b + '.json', JSON.stringify(info, null, 1)); c.saved = true; await dbPut('catture', c); updCount();
-  } catch (e) { log('salvataggio su file non riuscito: ' + e.message + ' (riattiva la cartella)', 'e'); setDirState(false, 'INTERROTTO: premi Cartella di salvataggio'); }
+    const info = { image_file: b + '.jpg', patient_code: c.code || '', acquired_at: c.t, origin: c.origin || '', width_px: c.w, height_px: c.h, model: r.model || '',
+      model_area_mm2: r.ok ? Math.round(r.area_mm2) : null, recognised_as_EGJ: !!(r.ok && r.egj_ok), kept_by_operator: !!c.kept, check_width: !!r.dubbia, reason: r.ok ? '' : (r.motivo || ''),
+      egj_contour: r.ok ? r.egj : null, collar_anterior_arc: r.ok ? r.arco : null, scope_contour: r.ok ? r.endoscopio : null, scope_width_px: r.ok ? r.W_px : null,
+      corrected: c.corr || null };                                // reserved for the corrected measurement (future in-app correction)
+    await writeFile(b + '.json', JSON.stringify(info, null, 1)); c.saved = true; await dbPut('catture', c);
+    await writeProposals(); updCount();
+  } catch (e) { log('saving to files failed: ' + e.message + ' (re-activate the folder)', 'e'); setDirState(false, 'INTERRUPTED: press Save folder'); }
+}
+async function writeProposals() {                                // one proposals file per day, always up to date, in the same folder as the images
+  if (!dirOK || !dirHandle) return;
+  try {
+    const byDay = {};
+    for (const c of caps) if (c.saved && (c.sel || c.kept)) { const day = dayStamp(new Date(c.t)); (byDay[day] = byDay[day] || []).push(proposalItem(c, baseName(c) + '.jpg')); }
+    for (const [day, items] of Object.entries(byDay))
+      await writeFile(`proposals_live_${day}.json`, JSON.stringify({ tool: 'EGJ live ' + VERSION, operatore: 'Modello live', esportato: new Date().toISOString(), nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1));
+  } catch (e) { log('proposals file not updated: ' + e.message, 'e'); }
 }
 async function activateDir(h, ask) {
   try {
     let st = await h.queryPermission({ mode: 'readwrite' });
     if (st !== 'granted' && ask) st = await h.requestPermission({ mode: 'readwrite' });
-    if (st !== 'granted') { dirHandle = h; setDirState(false, 'da riattivare: premi Cartella di salvataggio'); return; }
-    dirHandle = h; setDirState(true, 'attivo → cartella "' + h.name + '"'); log('salvataggio automatico attivo nella cartella ' + h.name, 'o');
+    if (st !== 'granted') { dirHandle = h; setDirState(false, 'needs re-activation: press Save folder'); return; }
+    dirHandle = h; setDirState(true, 'on → folder "' + h.name + '"'); log('automatic saving on, folder ' + h.name, 'o');
     for (const c of caps) if (!c.saved) await saveToDir(c);
-  } catch (e) { log('cartella non accessibile: ' + e.message, 'e'); setDirState(false, 'non attivo'); }
+    await writeProposals();
+  } catch (e) { log('folder not accessible: ' + e.message, 'e'); setDirState(false, 'off'); }
 }
 $('bDir').onclick = async () => {
-  if (!canDir) { log('questo browser non permette di salvare in una cartella: usa Chrome o Edge su computer; ricordati di Esportare', 'e'); return; }
+  if (!canDir) { log('this browser cannot save to a folder: use Chrome or Edge on a computer, and remember to Export', 'e'); return; }
   if (dirHandle && !dirOK) return activateDir(dirHandle, true);
   try { const h = await window.showDirectoryPicker({ id: 'egjlive', mode: 'readwrite' }); await dbPut('cfg', h, 'cartella'); await activateDir(h, true); }
-  catch (e) { if (e.name !== 'AbortError') log('scelta cartella non riuscita: ' + e.message, 'e'); }
+  catch (e) { if (e.name !== 'AbortError') log('folder choice failed: ' + e.message, 'e'); }
 };
 function updCount() { const n = caps.length, ns = caps.filter(c => !c.saved && !c.exported).length;
-  $('cntStat').textContent = n ? `${n} catture · ${ns ? ns + ' non ancora salvate su file' : 'tutte salvate su file'}` : ''; $('cntStat').style.color = ns ? '#ffb020' : ''; }
+  $('cntStat').textContent = n ? `${n} captures · ${ns ? ns + ' not saved to files yet' : 'all saved'}` : ''; $('cntStat').style.color = ns ? '#ffb020' : ''; }
 window.addEventListener('beforeunload', e => { if (caps.some(c => !c.saved && !c.exported)) { e.preventDefault(); e.returnValue = ''; } });
 
-// ---------------- avvio: controllo dei file e ripristino ----------------
+// ---------------- current patient ----------------
+try { $('pcode').value = localStorage.getItem('egj_live_pcode') || ''; } catch (e) {}
+$('pcode').onchange = () => { $('pcode').value = cleanCode($('pcode').value); try { localStorage.setItem('egj_live_pcode', $('pcode').value); } catch (e) {} log('current patient: ' + ($('pcode').value || '—')); };
+
+// ---------------- start-up: file check and restore ----------------
 (async () => {
-  log('avvio EGJ live v3.3 · ' + (canCapture ? 'cattura schermo disponibile' : 'cattura schermo NON disponibile su questo dispositivo: usa Carica immagini'));
+  log('EGJ live ' + VERSION + ' started · ' + (canCapture ? 'screen capture available' : 'screen capture NOT available on this device: use Load images'));
   for (const f of ['egj_core.js', 'worker.js']) {
-    try { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) log('MANCA il file ' + f + ' (errore ' + r.status + '): ricaricalo su GitHub nella cartella giusta', 'e'); }
-    catch (e) { log('file ' + f + ' non verificabile: ' + e.message, 'e'); }
+    try { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) log('MISSING file ' + f + ' (error ' + r.status + '): upload it to GitHub in the right folder', 'e'); }
+    catch (e) { log('file ' + f + ' cannot be checked: ' + e.message, 'e'); }
   }
-  await openDB(); caps = (await dbAll('catture')).sort((a, b) => a.t.localeCompare(b.t)); render(); updCount();
-  if (navigator.storage && navigator.storage.persist) { try { const ok = await navigator.storage.persist(); log(ok ? 'archivio del browser protetto (persistente)' : 'archivio del browser non protetto: attiva la cartella di salvataggio', ok ? 'o' : 'e'); } catch (e) {} }
-  if (!canDir) { $('bDir').disabled = true; setDirState(false, 'non disponibile su questo dispositivo (ricordati di Esportare)'); }
-  else { const h = await dbGet('cfg', 'cartella'); if (h) await activateDir(h, false); else setDirState(false, 'non attivo: scegli una cartella'); }
+  await openDB(); caps = (await dbAll('catture')).map(c => { if (!c.origin && c.origine) c.origin = c.origine; return c; }).sort((a, b) => a.t.localeCompare(b.t)); render();
+  const last = [...caps].reverse().find(c => c.res && c.res.ok && (c.sel || c.kept)); if (last) drawHero(last);
+  if (navigator.storage && navigator.storage.persist) { try { const ok = await navigator.storage.persist(); log(ok ? 'browser storage protected (persistent)' : 'browser storage not protected: activate the save folder', ok ? 'o' : 'e'); } catch (e) {} }
+  if (!canDir) { $('bDir').disabled = true; setDirState(false, 'not available on this device (remember to Export)'); }
+  else { const h = await dbGet('cfg', 'cartella'); if (h) await activateDir(h, false); else setDirState(false, 'off: choose a folder'); }
   getEngine();
   const m = await dbGet('cfg', 'modello'); if (m && m.bytes) loadModel(m.bytes.slice(0), m.name);
   caps.filter(c => !c.res).forEach(remeasure);

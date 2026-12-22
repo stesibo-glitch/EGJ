@@ -13,10 +13,10 @@ function init(base) {
       importScripts(abs + 'ort.wasm.min.js');
       ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmPaths = abs;
       importScripts(new URL('egj_core.js', self.location.href).href);
-      return say('ready', { info: 'motore ONNX ' + (ort.env.versions ? ort.env.versions.web : '') + ' caricato nel worker da ' + (b === CDN ? 'jsDelivr' : (b === './' ? 'live/' : b)) });
+      return say('ready', { info: 'ONNX engine ' + (ort.env.versions ? ort.env.versions.web : '') + ' loaded in worker from ' + (b === CDN ? 'jsDelivr' : (b === './' ? 'live/' : b)) });
     } catch (err) { last = (err && err.message) || String(err); }
   }
-  say('fatal', { msg: 'caricamento librerie nel worker: ' + last });
+  say('fatal', { msg: 'loading libraries in worker: ' + last });
 }
 
 self.onmessage = async (e) => {
@@ -28,7 +28,7 @@ self.onmessage = async (e) => {
       session = await ort.InferenceSession.create(new Uint8Array(m.bytes), { executionProviders: ['wasm'] });
       say('loaded', { ms: Math.round(performance.now() - t0) });
     } else if (m.type === 'run') {
-      if (!session) throw new Error('modello non caricato');
+      if (!session) throw new Error('model not loaded');
       const t0 = performance.now(), S = EGJ.SIZE, inName = session.inputNames[0], outName = session.outputNames[0];
       const run = async (flip) => (await session.run({ [inName]: new ort.Tensor('float32', EGJ.toTensor(m.rgba, flip), [1, 3, S, S]) }))[outName].data;
       const l1 = await run(false), l2 = m.tta ? await run(true) : null;
@@ -38,6 +38,6 @@ self.onmessage = async (e) => {
       say('result', { id: m.id, r });
     }
   } catch (err) {
-    say(m.type === 'load' ? 'fatal' : 'error', { id: m.id, msg: (m.type === 'load' ? 'caricamento modello: ' : '') + (err && err.message || err) });
+    say(m.type === 'load' ? 'fatal' : 'error', { id: m.id, msg: (m.type === 'load' ? 'loading model: ' : '') + (err && err.message || err) });
   }
 };
