@@ -44,7 +44,7 @@
 </head>
 <body>
 <div class="bar">
-  <b>EGJ live</b> <span class="mu">v5</span>
+  <b>EGJ live</b> <span class="mu">v5.1</span>
   <button id="bModel">Load model</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
   <span class="mu" id="mStat">model: not loaded</span>
   <span style="width:10px"></span>
@@ -100,10 +100,10 @@
 <div id="toast"></div>
 <video id="vid" muted playsinline style="display:none"></video>
 
-<script src="egj_core.js"></script>
+<script src="egj_core.js?v=5.1"></script>
 <script>
 'use strict';
-const VERSION = 'v5';
+const VERSION = 'v5.1';
 const $ = id => document.getElementById(id);
 const toast = (t, ms) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms || 2500); };
 function log(msg, cls) { const d = document.createElement('div'); if (cls) d.className = cls;
@@ -145,7 +145,7 @@ async function findOrt() {
 function setModelState(ok, txt) { modelReady = ok; $('mStat').textContent = 'model: ' + txt; $('mStat').style.color = ok ? '#7be3a6' : ''; }
 function makeWorkerEngine() {
   return new Promise(ok => {
-    let w; try { w = new Worker('worker.js'); } catch (e) { log('worker cannot start: ' + e.message, 'e'); return ok(null); }
+    let w; try { w = new Worker('worker.js?v=' + VERSION); } catch (e) { log('worker cannot start: ' + e.message, 'e'); return ok(null); }
     const eng = { kind: 'worker', w, onLoaded: null, onFatal: null };
     const t = setTimeout(() => { log('worker not responding: switching to in-page computation', 'e'); ok(null); }, 30000);
     w.onerror = e => { log('worker error: ' + (e.message || 'unknown'), 'e'); clearTimeout(t); if (eng.onFatal) eng.onFatal(e.message); else ok(null); };
