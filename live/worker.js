@@ -12,7 +12,7 @@ function init(base) {
       const abs = new URL(b, self.location.href).href;
       importScripts(abs + 'ort.wasm.min.js');
       ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false; ort.env.wasm.wasmPaths = abs;
-      importScripts(new URL('egj_core.js?v=5.1', self.location.href).href);
+      importScripts(new URL('egj_core.js?v=6.1', self.location.href).href);
       return say('ready', { info: 'ONNX engine ' + (ort.env.versions ? ort.env.versions.web : '') + ' loaded in worker from ' + (b === CDN ? 'jsDelivr' : (b === './' ? 'live/' : b)) });
     } catch (err) { last = (err && err.message) || String(err); }
   }

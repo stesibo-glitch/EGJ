@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' blob: data: https://cdn.jsdelivr.net; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <!-- Security: the page can only read its own files (same site). Images, measurements and model stay on this device. -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EGJ live</title>
+<title>SD-GATE live</title>
 <style>
   :root{--bg:#0f1115;--pn:#1a1d24;--bd:#2c313b;--tx:#e7e9ee;--mu:#9aa0ab}
   *{box-sizing:border-box}
@@ -13,7 +13,7 @@
   body{display:flex;flex-direction:column;height:100vh}
   .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--pn);border-bottom:1px solid var(--bd)}
   button,select,input[type=text]{background:#232733;color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:7px 10px;font-size:14px}
-  button.pri{background:#2b6cb0;border-color:#2b6cb0;color:#fff} button:disabled{opacity:.45}
+  button.pri{background:#2b6cb0;border-color:#2b6cb0;color:#fff} button.grn{background:#1f6b45;border-color:#1f6b45;color:#fff} button:disabled{opacity:.45}
   .mu{color:var(--mu);font-size:13px} .grow{flex:1}
   #dot{width:12px;height:12px;border-radius:50%;background:#555;display:inline-block;vertical-align:middle}
   main{flex:1;display:flex;min-height:0}
@@ -23,47 +23,53 @@
   #right{flex:1;overflow:auto;padding:8px}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
   .card{background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px}
-  .card.other{opacity:.7} .card canvas{width:100%;border-radius:6px;background:#000;cursor:zoom-in}
+  .card.other{opacity:.7} .card.active{outline:2px solid #2b6cb0} .card canvas{width:100%;border-radius:6px;background:#000;cursor:pointer}
   .row{display:flex;gap:6px;align-items:center} .big{font-size:22px;font-weight:600}
   .tag{font-size:12px;padding:2px 6px;border-radius:6px;background:#2c313b} .tag.ok{background:#1f5a3c} .tag.warn{background:#6b4b00} .tag.no{background:#4a2330} .tag.man{background:#3d3270}
   h3{margin:14px 0 6px;font-size:14px;color:var(--mu);font-weight:600}
-  #modal{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:9}
+  .overlay{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;gap:10px}
   #modal canvas{max-width:95vw;max-height:90vh}
-  #roiBox{position:fixed;inset:0;background:#000e;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;gap:8px}
-  #roiCv{max-width:95vw;max-height:80vh;cursor:crosshair;background:#000;touch-action:none}
+  #roiCv{max-width:92vw;max-height:76vh;cursor:crosshair;background:#000;touch-action:none;border:1px solid #444}
+  .dlg{background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:18px;min-width:360px;display:flex;flex-direction:column;gap:10px}
+  .dlg input{font-size:20px;padding:10px}
   #toast{position:fixed;left:50%;top:10px;transform:translateX(-50%);background:#000c;padding:6px 12px;border-radius:8px;font-size:14px;display:none;z-index:20}
   .help{font-size:12.5px;color:var(--mu);line-height:1.45} details.help summary{cursor:pointer;color:var(--tx)}
-  #log{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#0b0d11;border:1px solid var(--bd);border-radius:8px;padding:8px;height:260px;min-height:260px;overflow:auto;white-space:pre-wrap;resize:vertical}
+  #log{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#0b0d11;border:1px solid var(--bd);border-radius:8px;padding:8px;height:240px;min-height:240px;overflow:auto;white-space:pre-wrap;resize:vertical}
   #log div{padding:2px 0;border-bottom:1px solid #1c2028} #log .e{color:#ff7b7b} #log .o{color:#7be3a6}
   #hero{display:flex;gap:14px;align-items:flex-start;background:var(--pn);border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:12px}
-  #heroCv{width:min(62%,720px);background:#000;border-radius:8px;cursor:zoom-in}
+  #heroCv{width:min(62%,720px);background:#000;border-radius:8px;cursor:zoom-in;display:none}
+  #heroEmpty{width:min(62%,720px);aspect-ratio:4/3;border-radius:8px;border:1px dashed var(--bd);display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:15px;text-align:center;padding:20px}
   #heroArea{font-size:64px;font-weight:700;line-height:1.05} #heroArea small{font-size:28px;font-weight:600;color:var(--mu)}
   #heroInfo{font-size:15px;margin-top:6px} #heroTag{display:inline-block;margin-top:8px;font-size:15px}
   .legend{font-size:13px;margin-top:10px;line-height:1.6} .sw{display:inline-block;width:22px;height:4px;vertical-align:middle;margin-right:6px}
+  #patBox{font-size:18px;font-weight:700;padding:4px 10px;border-radius:8px;background:#232733;border:1px solid var(--bd)}
 </style>
 </head>
 <body>
 <div class="bar">
-  <b>EGJ live</b> <span class="mu">v5.1</span>
+  <b>SD-GATE live</b> <span class="mu" id="ver"></span>
   <button id="bModel">Load model</button><input type="file" id="fModel" accept=".onnx,application/octet-stream" style="display:none">
   <span class="mu" id="mStat">model: not loaded</span>
   <span style="width:10px"></span>
   <button id="bStart" class="pri">▶ Start capture</button>
   <button id="bAuto" disabled title="find the endoscopic video area automatically (the video must be moving)">🎯 Detect video area</button>
-  <button id="bRoi" disabled>Manual area</button>
+  <button id="bRoi" disabled title="draw by hand the rectangle of the endoscopic video on the shared screen">▭ Video area by hand</button>
   <button id="bStop" disabled>■ Stop</button>
   <span id="dot" title="green = video moving, blue = still image (freeze)"></span><span class="mu" id="dStat"></span>
   <select id="sens" title="freeze sensitivity"><option value="1">freeze: sensitive</option><option value="2" selected>freeze: normal</option><option value="3">freeze: cautious</option></select>
+  <label class="mu"><input type="checkbox" id="bright" checked> auto brightness</label>
   <label class="mu"><input type="checkbox" id="tta" checked> double pass</label>
   <span class="grow"></span>
   <button id="bFile">Load images</button><input type="file" id="fImg" accept="image/*" multiple style="display:none">
-  <button id="bExp" class="pri">Export selected</button>
+  <button id="bExp">Export selected</button>
   <button id="bClear">Clear</button>
 </div>
 <div class="bar" style="padding:4px 8px">
+  <span class="mu">Patient</span><span id="patBox">—</span>
+  <button id="bNewPat" class="grn">👤 New patient</button>
+  <span style="width:12px"></span>
   <button id="bDir">📁 Save folder</button>
   <span class="mu" id="dirStat">automatic saving to files: off</span>
-  <span style="width:14px"></span><b>Patient:</b><input type="text" id="pcode" placeholder="code" style="width:120px" title="this code is assigned to the next captures">
   <span class="grow"></span>
   <label class="mu"><input type="checkbox" id="showRej"> show discarded images</label>
   <span class="mu" id="rejStat"></span>
@@ -72,38 +78,51 @@
 <main>
   <div id="left">
     <canvas id="prev" width="290" height="240"></canvas>
+    <div class="mu" id="prevNote">Preview of the captured video area. If you see this app inside it, share only the Endox screen.</div>
     <div><b class="mu">Diagnostics</b> <button id="bTest" style="padding:3px 8px;font-size:12px">Check</button></div>
     <div id="log"></div>
     <details class="help"><summary><b>How to use</b></summary>
-      1. <b>Load model</b> (.onnx file from Drive, first time only: then it stays on this device).<br>
-      2. <b>📁 Save folder</b>: choose where captures are saved (once; after reopening Chrome confirm with one click).<br>
-      3. <b>Start capture</b> → choose <b>Entire screen</b>. The video area is found automatically (or use <b>🎯 Detect video area</b> while the video is moving).<br>
-      4. Type the <b>Patient</b> code before the exam.<br>
-      5. During the exam: <b>freeze</b> at maximal insufflation in retroflexion. Only images recognised as EGJ are kept and measured; the others are discarded.<br>
-      6. A discarded image that is actually an EGJ: tick <b>show discarded images</b> and press <b>Keep</b>.<br>
-      7. Review: in the annotator load the images of the folder and import <b>proposals_live_&lt;date&gt;.json</b> (written automatically in the same folder).<br><br>
-      <b>Privacy</b>: no image leaves this device. Captures stay in the browser and in the chosen folder.
+      1. <b>Load model</b> (.onnx from Drive, first time only).<br>
+      2. <b>📁 Save folder</b>: choose where everything is saved (once; after reopening Chrome confirm with one click).<br>
+      3. <b>Start capture</b> → share <b>only the Endox screen</b> (with two monitors, pick the Endox one). The video area is found automatically; otherwise use <b>🎯 Detect</b> with the video moving, or <b>✏️ Manual area</b>.<br>
+      4. <b>👤 New patient</b> before each exam: type the patient ID.<br>
+      5. Freeze at maximal insufflation in retroflexion: only images recognised as EGJ are kept and measured.<br>
+      6. Click an image below to show it large; <b>⬇</b> downloads it with the measurement.<br>
+      7. Everything is saved in the folder, one subfolder per patient: original images, data (.json), images with the measurement (_report.jpg), proposals for the annotator.<br><br>
+      <b>Research use only.</b> No image leaves this device.
     </details>
   </div>
   <div id="right">
-    <div id="hero"><canvas id="heroCv" width="640" height="480"></canvas>
-      <div><div id="heroArea">—</div><div id="heroInfo" class="mu">no junction yet: freeze in retroflexion</div><span id="heroTag"></span>
-        <div class="legend mu"><span class="sw" style="background:#ff4fd8"></span>collar (scope width)<br><span class="sw" style="background:#39d98a"></span>junction (measured area)</div></div></div>
+    <div id="hero"><div id="heroEmpty">No junction yet<br>freeze in retroflexion at maximal insufflation</div><canvas id="heroCv" width="640" height="480"></canvas>
+      <div><div id="heroArea">—</div><div id="heroInfo" class="mu"></div><span id="heroTag"></span>
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:6px">
+          <button id="bArc" disabled title="draw the anterior arc of the collar, from one edge of the scope to the other">✏️ Trace collar</button>
+          <button id="bEgj" disabled title="draw the closed contour of the junction (scope included)">✏️ Trace EGJ</button>
+          <button id="bReset" disabled title="go back to the model measurement">↺ Model</button></div>
+        <div class="mu" id="editHint" style="margin-top:6px;min-height:18px"></div>
+        <div style="margin-top:8px"><button id="bHeroDl" disabled>⬇ Download image with measurement</button></div>
+        <div class="legend mu"><span class="sw" style="background:#39d98a"></span>junction (measured area)<br><span class="sw" style="background:#ff4fd8"></span>collar (anterior arc)<br><span class="sw" style="background:#3fd0ff"></span>scope diameter (9.8 mm reference)<br><span class="sw" style="background:#ffd23f"></span>your tracing</div></div></div>
     <div class="grid" id="gEgj"></div>
     <h3 id="hAlt" style="cursor:pointer">▸ Other images: 0</h3>
     <div class="grid" id="gAlt" style="display:none"></div>
   </div>
 </main>
-<div id="modal"><canvas id="mCv"></canvas></div>
-<div id="roiBox"><div class="mu">Drag a rectangle around the endoscopic video only, then press OK</div><canvas id="roiCv"></canvas>
-  <div class="row"><button id="roiAll">Entire screen</button><button id="roiOk" class="pri">OK</button></div></div>
+<div id="modal" class="overlay"><canvas id="mCv"></canvas></div>
+<div id="roiBox" class="overlay"><div class="mu" style="font-size:15px">Drag a rectangle around the endoscopic video only, then press OK</div><canvas id="roiCv"></canvas>
+  <div class="row"><button id="roiCancel">Cancel</button><button id="roiAll">Entire screen</button><button id="roiOk" class="pri">OK</button></div></div>
+<div id="patDlg" class="overlay"><div class="dlg"><b style="font-size:18px">New patient</b>
+  <div class="mu">Patient ID (code used for file names; avoid names if possible)</div>
+  <input type="text" id="patIn" placeholder="e.g. P123">
+  <div class="mu" id="patMsg"></div>
+  <div class="row" style="justify-content:flex-end"><button id="patCancel">Cancel</button><button id="patOk" class="grn">Start patient</button></div></div></div>
 <div id="toast"></div>
 <video id="vid" muted playsinline style="display:none"></video>
 
-<script src="egj_core.js?v=5.1"></script>
+<script src="egj_core.js?v=6.1"></script>
 <script>
 'use strict';
-const VERSION = 'v5.1';
+const VERSION = 'v6.1';
+document.getElementById('ver').textContent = VERSION;
 const $ = id => document.getElementById(id);
 const toast = (t, ms) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms || 2500); };
 function log(msg, cls) { const d = document.createElement('div'); if (cls) d.className = cls;
@@ -113,7 +132,9 @@ window.addEventListener('unhandledrejection', e => log('ERROR: ' + (e.reason && 
 if (typeof EGJ === 'undefined') log('egj_core.js not found: check that it is uploaded to GitHub in the same folder', 'e');
 const p2 = n => String(n).padStart(2, '0');
 const dayStamp = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+const timeStamp = d => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
 const cleanCode = v => (v || '').trim().replace(/[^\w-]/g, '_');
+const NOPAT = 'no_patient';
 
 // ---------------- local storage (IndexedDB, optional) ----------------
 let db = null;
@@ -201,22 +222,42 @@ $('bTest').onclick = async () => {
   else log('check failed: ' + m.msg, 'e');
 };
 
-// ---------------- captures ----------------
-// capture: {id, t, w, h, blob, res (model), corr (future: corrected measurement), code, sel, kept, origin, saved, exported}
-let caps = []; const queue = []; let busy = false; let rejected = 0, rejList = [];
+// ---------------- image helpers: decode, brightness correction ----------------
 async function decode(blob) {
   if (window.createImageBitmap) { try { return await createImageBitmap(blob); } catch (e) {} }
   return await new Promise((ok, ko) => { const im = new Image(), u = URL.createObjectURL(blob); im.onload = () => ok(im); im.onerror = () => ko(new Error('unreadable image')); im.src = u; });
 }
 const dims = im => [im.naturalWidth || im.width, im.naturalHeight || im.height];
-function canvasToBlob(cv) { return new Promise(ok => cv.toBlob(b => ok(b), 'image/jpeg', 0.95)); }
+function canvasToBlob(cv, q) { return new Promise(ok => cv.toBlob(b => ok(b), 'image/jpeg', q || 0.95)); }
+// automatic levels on the endoscopic field (black borders excluded): stretches dark captures towards the brightness of the training images
+function enhance(src) {
+  const w = src.width, h = src.height, x = src.getContext('2d', { willReadFrequently: true }), im = x.getImageData(0, 0, w, h), d = im.data, hist = new Uint32Array(256); let n = 0;
+  for (let i = 0; i < d.length; i += 16) { const L = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0; if (L > 18) { hist[L]++; n++; } }
+  if (n < 500) return { cv: src, gain: 1 };
+  const pct = q => { let c = 0; for (let v = 0; v < 256; v++) { c += hist[v]; if (c >= q * n) return v; } return 255; };
+  const lo = pct(0.02), hi = pct(0.98), med = pct(0.5);
+  if (hi >= 225 && med >= 90) return { cv: src, gain: 1 };              // already bright enough
+  const gain = Math.min(3, Math.max(1, 235 / Math.max(hi - lo * 0.5, 1))), off = lo * 0.5;
+  const m2 = Math.min(255, (med - off) * gain), gamma = m2 > 5 && m2 < 100 ? Math.max(0.6, Math.log(100 / 255) / Math.log(m2 / 255)) : 1;
+  const lut = new Uint8ClampedArray(256); for (let v = 0; v < 256; v++) { const y = Math.min(255, Math.max(0, (v - off) * gain)); lut[v] = 255 * Math.pow(y / 255, gamma); }
+  const o = document.createElement('canvas'); o.width = w; o.height = h; const oc = o.getContext('2d'), od = oc.createImageData(w, h);
+  for (let i = 0; i < d.length; i += 4) { od.data[i] = lut[d[i]]; od.data[i + 1] = lut[d[i + 1]]; od.data[i + 2] = lut[d[i + 2]]; od.data[i + 3] = 255; }
+  oc.putImageData(od, 0, 0); return { cv: o, gain: +(gain).toFixed(2), gamma: +gamma.toFixed(2) };
+}
+
+// ---------------- captures ----------------
+// capture: {id, t, w, h, blob (original), blobEnh (brightness-corrected, used for model and display), res (model), corr (reserved: corrected measurement),
+//           code, sel, kept, origin, saved, savedDir, exported}
+let caps = []; const queue = []; let busy = false; let rejected = 0, rejList = []; let heroCap = null;
 async function addCapture(srcCanvas, origin) {
   const w = srcCanvas.width, h = srcCanvas.height, S = EGJ.SIZE;
+  const en = $('bright').checked ? enhance(srcCanvas) : { cv: srcCanvas, gain: 1 };
   const small = document.createElement('canvas'); small.width = S; small.height = S;
-  const sc = small.getContext('2d'); sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = 'high'; sc.drawImage(srcCanvas, 0, 0, S, S);
+  const sc = small.getContext('2d'); sc.imageSmoothingEnabled = true; sc.imageSmoothingQuality = 'high'; sc.drawImage(en.cv, 0, 0, S, S);
   const rgba = sc.getImageData(0, 0, S, S).data.slice();
-  const blob = await canvasToBlob(srcCanvas);
-  const c = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), t: new Date().toISOString(), w, h, blob, res: null, corr: null, code: cleanCode($('pcode').value), sel: false, kept: false, origin };
+  const blob = await canvasToBlob(srcCanvas), blobEnh = en.cv === srcCanvas ? null : await canvasToBlob(en.cv, 0.92);
+  const c = { id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), t: new Date().toISOString(), w, h, blob, blobEnh, gain: en.gain, res: null, corr: null,
+    code: currentPatient, sel: false, kept: false, origin };
   caps.push(c); render(); queue.push({ c, rgba }); processQueue();
 }
 async function processQueue() {
@@ -231,61 +272,100 @@ async function processQueue() {
     if (!c.sel && c.origin === 'freeze') {                       // not an EGJ in retroflexion: discarded (not saved)
       caps = caps.filter(x => x !== c); rejected++; rejList.unshift(c); rejList = rejList.slice(0, 20);
       $('rejStat').textContent = `discarded: ${rejected}`; log('freeze discarded (not recognised as EGJ in retroflexion)'); render();
-    } else { await keepCapture(c); if (c.sel) { drawHero(c); toast(`EGJ: ${Math.round(c.res.area_mm2)} mm²`, 3500); } }
+    } else { await keepCapture(c); if (c.sel) { setHero(c); toast(`EGJ: ${Math.round(c.res.area_mm2)} mm²`, 3500); } }
   } catch (e) { log('measurement error: ' + e.message, 'e'); }
   busy = false; processQueue();
 }
 async function keepCapture(c) { if (!caps.includes(c)) caps.push(c); await dbPut('catture', c); await saveToDir(c); render(); }
-async function rescue(c) {                                        // the operator says: this is an EGJ
+async function rescue(c) {
   rejList = rejList.filter(x => x !== c); c.kept = true; c.sel = true; caps.push(c); caps.sort((a, b) => a.t.localeCompare(b.t));
   await keepCapture(c); log('discarded image kept by the operator' + (c.res && c.res.ok ? '' : ' (no model proposal: trace it in the annotator)'), 'o');
-  if (c.res && c.res.ok) drawHero(c);
+  setHero(c);
 }
 async function remeasure(c) {
-  const img = await decode(c.blob), cv = document.createElement('canvas'); cv.width = EGJ.SIZE; cv.height = EGJ.SIZE;
+  const img = await decode(c.blobEnh || c.blob), cv = document.createElement('canvas'); cv.width = EGJ.SIZE; cv.height = EGJ.SIZE;
   const x = cv.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, EGJ.SIZE, EGJ.SIZE);
   queue.push({ c, rgba: x.getImageData(0, 0, EGJ.SIZE, EGJ.SIZE).data.slice() }); processQueue();
 }
 
-// ---------------- cards and large result panel ----------------
-function drawOverlay(ctx, c, img, W, H) {
-  ctx.drawImage(img, 0, 0, W, H); const r = c.res; if (!r || !r.ok) return;
-  const s = W / c.w, poly = (p, close) => { if (!p || !p.length) return; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0] * s, q[1] * s) : ctx.moveTo(q[0] * s, q[1] * s)); if (close) ctx.closePath(); ctx.stroke(); };
-  ctx.lineWidth = Math.max(1.5, W / 250); ctx.strokeStyle = '#39d98a'; poly(r.egj, true);
-  ctx.strokeStyle = '#ff4fd8'; if (r.arco) { ctx.lineWidth *= 1.6; poly(r.arco, false); } else poly(r.endoscopio, true);
+// ---------------- effective measurement: operator correction if present, otherwise the model ----------------
+function geo(c) {
+  const r = c.res || {}, k = c.corr;
+  if (k && k.area_mm2 != null) return { ok: true, egj: k.egj || r.egj, arco: k.arco || r.arco, endoscopio: k.endoscopio || r.endoscopio, estremi: k.estremi || r.estremi, area: k.area_mm2, W: k.W_px, corrected: true, dubbia: false };
+  return { ok: !!r.ok, egj: r.egj, arco: r.arco, endoscopio: r.endoscopio, estremi: r.estremi, area: r.area_mm2, W: r.W_px, corrected: false, dubbia: !!r.dubbia };
 }
-async function cardCanvas(c, cv) { try { const img = await decode(c.blob); cv.width = 480; cv.height = Math.round(480 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height); } catch (e) { log('preview not available: ' + e.message, 'e'); } }
+const polyArea = p => { let a = 0; for (let i = 0; i < p.length; i++) { const q = p[(i + 1) % p.length]; a += p[i][0] * q[1] - q[0] * p[i][1]; } return Math.abs(a) / 2; };
+function recomputeCorr(c) {                                       // area from the traced (or model) EGJ contour and the traced (or model) scope width
+  const r = c.res || {}, k = c.corr || {}; const egj = k.egj || (r.ok ? r.egj : null), W = k.W_px || (r.ok ? r.W_px : null);
+  k.area_mm2 = (egj && W) ? polyArea(egj) / (Math.PI / 4 * W * W) * Math.PI * 4.9 * 4.9 : null; k.t = new Date().toISOString(); k.by = 'operator'; c.corr = k;
+}
+
+// ---------------- drawing: contours, scope diameter, report image ----------------
+function drawOverlay(ctx, c, img, W, H) {
+  ctx.drawImage(img, 0, 0, W, H); const r = geo(c); if (!r.ok && !c.corr) return;
+  const s = W / c.w, poly = (p, close) => { if (!p || !p.length) return; ctx.beginPath(); p.forEach((q, i) => i ? ctx.lineTo(q[0] * s, q[1] * s) : ctx.moveTo(q[0] * s, q[1] * s)); if (close) ctx.closePath(); ctx.stroke(); };
+  const lw = Math.max(1.5, W / 250);
+  const k = c.corr || {};
+  ctx.lineWidth = lw; ctx.strokeStyle = k.egj ? '#ffd23f' : '#39d98a'; poly(r.egj, true);
+  ctx.lineWidth = lw * 1.6; ctx.strokeStyle = k.arco ? '#ffd23f' : '#ff4fd8'; if (r.arco) poly(r.arco, false); else poly(r.endoscopio, true);
+  if (r.estremi && r.estremi.length === 2) {                      // scope diameter = scale reference
+    const [a, b] = r.estremi; ctx.strokeStyle = '#3fd0ff'; ctx.lineWidth = lw * 1.3; ctx.setLineDash([lw * 3, lw * 2]);
+    ctx.beginPath(); ctx.moveTo(a[0] * s, a[1] * s); ctx.lineTo(b[0] * s, b[1] * s); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#3fd0ff'; for (const q of [a, b]) { ctx.beginPath(); ctx.arc(q[0] * s, q[1] * s, lw * 2, 0, 7); ctx.fill(); }
+  }
+}
+async function reportCanvas(c) {                                   // image + contours + measurement banner (for download / report)
+  const img = await decode(c.blobEnh || c.blob), W = c.w, H = c.h, band = Math.max(70, Math.round(W * 0.09));
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H + band; const x = cv.getContext('2d');
+  drawOverlay(x, c, img, W, H); x.fillStyle = '#0f1115'; x.fillRect(0, H, W, band);
+  const r = geo(c), rm = c.res || {}, f1 = Math.round(band * 0.42), f2 = Math.round(band * 0.2);
+  x.fillStyle = '#ffffff'; x.font = `700 ${f1}px system-ui, sans-serif`; x.textBaseline = 'top';
+  x.fillText(r.area != null ? `EGJ area ${Math.round(r.area)} mm²${r.corrected ? ' (corrected)' : ''}` : 'EGJ area: no measurement', Math.round(band * 0.15), H + Math.round(band * 0.1));
+  x.font = `${f2}px system-ui, sans-serif`; x.fillStyle = '#c9ced8';
+  const d = new Date(c.t), line = `Patient ${c.code || '—'} · ${dayStamp(d)} ${p2(d.getHours())}:${p2(d.getMinutes())} · SD-GATE ${VERSION}${rm.model ? ' · ' + rm.model.replace('_browser.onnx', '') : ''}${r.corrected && rm.ok ? ' · model ' + Math.round(rm.area_mm2) + ' mm²' : ''}${r.dubbia ? ' · CHECK WIDTH' : ''}${c.kept ? ' · kept by operator' : ''}`;
+  x.fillText(line, Math.round(band * 0.15), H + Math.round(band * 0.6));
+  x.textAlign = 'right'; x.fillStyle = '#8a909b'; x.fillText('research use only', W - Math.round(band * 0.15), H + Math.round(band * 0.6)); x.textAlign = 'left';
+  return cv;
+}
+function download(blob, name) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
+async function downloadReport(c) { const cv = await reportCanvas(c); download(await canvasToBlob(cv, 0.92), `${c.code || NOPAT}_${timeStamp(new Date(c.t))}_SD-GATE.jpg`); }
+
+// ---------------- cards and large panel ----------------
+async function cardCanvas(c, cv) { try { const img = await decode(c.blobEnh || c.blob); cv.width = 480; cv.height = Math.round(480 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height); } catch (e) { log('preview not available: ' + e.message, 'e'); } }
 function render() {
   const gE = $('gEgj'), gA = $('gAlt'); gE.innerHTML = ''; gA.innerHTML = ''; let nA = 0;
   const list = [...caps].reverse().map(c => [c, false]).concat($('showRej').checked ? rejList.map(c => [c, true]) : []);
   for (const [c, isRej] of list) {
-    const r = c.res, isE = !isRej && (c.sel || (r && r.ok && r.egj_ok)), d = document.createElement('div'); d.className = 'card' + (!isE && r ? ' other' : '');
-    const cv = document.createElement('canvas'); cardCanvas(c, cv); cv.onclick = () => openModal(c); d.appendChild(cv);
+    const r = c.res, isE = !isRej && (c.sel || (r && r.ok && r.egj_ok)), d = document.createElement('div');
+    d.className = 'card' + (!isE && r ? ' other' : '') + (c === heroCap ? ' active' : '');
+    const cv = document.createElement('canvas'); cardCanvas(c, cv); cv.title = 'show large'; cv.onclick = () => setHero(c); d.appendChild(cv);
     const row1 = document.createElement('div'); row1.className = 'row';
-    const big = document.createElement('span'); big.className = 'big'; big.textContent = !r ? '…' : r.ok ? Math.round(r.area_mm2) + ' mm²' : '—';
+    const gg = geo(c), big = document.createElement('span'); big.className = 'big'; big.textContent = !r ? '…' : gg.area != null ? Math.round(gg.area) + ' mm²' : '—';
     const tag = document.createElement('span');
     if (isRej) { tag.className = 'tag no'; tag.textContent = 'discarded: ' + (r && r.ok ? 'not EGJ?' : (r && r.motivo || 'not EGJ')); }
     else if (!r) { tag.className = 'tag'; tag.textContent = modelReady ? 'measuring' : 'model missing'; }
+    else if (gg.corrected) { tag.className = 'tag man'; tag.textContent = 'corrected'; }
     else if (c.kept) { tag.className = 'tag man'; tag.textContent = 'kept by operator'; }
     else if (isE) { tag.className = 'tag ' + (r.dubbia ? 'warn' : 'ok'); tag.textContent = r.dubbia ? 'CHECK WIDTH' : 'EGJ'; }
     else { tag.className = 'tag no'; tag.textContent = r.ok ? 'not EGJ?' : (r.motivo || 'not EGJ'); }
-    row1.append(big, tag); d.appendChild(row1);
+    const sp = document.createElement('span'); sp.className = 'grow';
+    const dl = document.createElement('button'); dl.textContent = '⬇'; dl.title = 'download image with measurement'; dl.onclick = () => downloadReport(c);
+    row1.append(big, tag, sp, dl); d.appendChild(row1);
     const row2 = document.createElement('div'); row2.className = 'row';
     if (isRej) {
       const keep = document.createElement('button'); keep.className = 'pri'; keep.textContent = '✓ Keep: it is an EGJ'; keep.style.flex = '1'; keep.onclick = () => rescue(c);
       row2.append(keep);
     } else {
-      const code = document.createElement('input'); code.type = 'text'; code.placeholder = 'patient code'; code.value = c.code; code.style.flex = '1'; code.style.minWidth = '0';
-      code.onchange = async () => { c.code = cleanCode(code.value); code.value = c.code; await dbPut('catture', c); await saveToDir(c); render(); };
+      const pc = document.createElement('span'); pc.className = 'mu'; pc.style.flex = '1'; pc.textContent = 'patient ' + (c.code || '—');
       const sel = document.createElement('label'); sel.className = 'mu'; const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = c.sel;
-      cb.onchange = async () => { c.sel = cb.checked; await dbPut('catture', c); await writeProposals(); }; sel.append(cb, ' include');
+      cb.onchange = async () => { c.sel = cb.checked; await dbPut('catture', c); await writePatientFiles(c.code); }; sel.append(cb, ' include');
       const del = document.createElement('button'); del.textContent = '🗑'; del.title = 'delete';
-      del.onclick = async () => { if (!confirm('Delete this capture?')) return; caps = caps.filter(x => x !== c); await dbDel('catture', c.id); await writeProposals(); render(); };
-      row2.append(code, sel, del);
+      del.onclick = async () => { if (!confirm('Delete this capture?')) return; caps = caps.filter(x => x !== c); await dbDel('catture', c.id); await removeFromDir(c); await writePatientFiles(c.code); if (heroCap === c) clearHero(); render(); };
+      row2.append(pc, sel, del);
     }
     d.appendChild(row2);
     const t = document.createElement('div'); t.className = 'mu';
-    t.textContent = new Date(c.t).toLocaleString('en-GB') + (c.origin ? ' · ' + c.origin : '') + (c.saved ? ' · saved' : '') + (c.exported ? ' · exported' : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
+    t.textContent = new Date(c.t).toLocaleString('en-GB') + (c.origin ? ' · ' + c.origin : '') + (c.saved ? ' · saved' : '') + (c.gain && c.gain > 1 ? ` · brightness ×${c.gain}` : '') + (r && r.ms ? ` · ${(r.ms / 1000).toFixed(1)} s` : '');
     d.appendChild(t);
     if (isE || !r) gE.appendChild(d); else { gA.appendChild(d); nA++; }
   }
@@ -294,49 +374,110 @@ function render() {
 }
 $('showRej').onchange = () => { if ($('showRej').checked) $('gAlt').style.display = 'grid'; render(); };
 $('hAlt').onclick = () => { $('gAlt').style.display = $('gAlt').style.display === 'none' ? 'grid' : 'none'; render(); };
-async function drawHero(c) {
-  try { const img = await decode(c.blob), cv = $('heroCv'); cv.width = 720; cv.height = Math.round(720 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height);
-    cv.onclick = () => openModal(c); const r = c.res;
-    $('heroArea').innerHTML = `${Math.round(r.area_mm2)} <small>mm²</small>`;
-    $('heroInfo').textContent = `${c.code ? 'patient ' + c.code + ' · ' : ''}${new Date(c.t).toLocaleTimeString('en-GB')}`;
-    $('heroTag').className = 'tag ' + (c.kept ? 'man' : r.dubbia ? 'warn' : 'ok'); $('heroTag').textContent = c.kept ? 'kept by operator' : r.dubbia ? 'CHECK WIDTH' : 'junction recognised';
+function clearHero() { stopEdit(); heroCap = null; $('bArc').disabled = $('bEgj').disabled = $('bReset').disabled = true; $('heroCv').style.display = 'none'; $('heroEmpty').style.display = 'flex'; $('heroArea').textContent = '—'; $('heroInfo').textContent = ''; $('heroTag').textContent = ''; $('heroTag').className = ''; $('bHeroDl').disabled = true; }
+async function setHero(c) {
+  try { const img = await decode(c.blobEnh || c.blob), cv = $('heroCv'); cv.width = 720; cv.height = Math.round(720 * c.h / c.w); drawOverlay(cv.getContext('2d'), c, img, cv.width, cv.height);
+    if (heroCap !== c) stopEdit(); heroCap = c; heroImg = img; cv.style.display = 'block'; $('heroEmpty').style.display = 'none'; cv.onclick = () => { if (!editMode) openModal(c); };
+    const r = geo(c), rm = c.res || {};
+    $('heroArea').innerHTML = r.area != null ? `${Math.round(r.area)} <small>mm²</small>` : '—';
+    $('heroInfo').textContent = `patient ${c.code || '—'} · ${new Date(c.t).toLocaleTimeString('en-GB')}` + (r.corrected && rm.ok ? ` · model ${Math.round(rm.area_mm2)} mm²` : '');
+    $('heroTag').className = 'tag ' + (r.corrected || c.kept ? 'man' : r.dubbia ? 'warn' : 'ok');
+    $('heroTag').textContent = r.corrected ? 'corrected by operator' : c.kept ? 'kept by operator' : r.dubbia ? 'CHECK WIDTH' : 'junction recognised';
+    $('bHeroDl').disabled = false; $('bArc').disabled = false; $('bEgj').disabled = false; $('bReset').disabled = !c.corr; render();
   } catch (e) { log('large panel not updated: ' + e.message, 'e'); }
 }
-async function openModal(c) { const img = await decode(c.blob), cv = $('mCv'); cv.width = c.w; cv.height = c.h; drawOverlay(cv.getContext('2d'), c, img, c.w, c.h); $('modal').style.display = 'flex'; }
+$('bHeroDl').onclick = () => { if (heroCap) downloadReport(heroCap); };
+let editMode = null, heroImg = null, stroke = null;
+function stopEdit() { editMode = null; stroke = null; $('heroCv').style.cursor = 'zoom-in'; $('editHint').textContent = ''; $('bArc').classList.remove('pri'); $('bEgj').classList.remove('pri'); }
+function startEdit(mode) {
+  if (!heroCap) return; if (editMode === mode) { stopEdit(); return; }
+  stopEdit(); editMode = mode; $('heroCv').style.cursor = 'crosshair'; $(mode === 'arc' ? 'bArc' : 'bEgj').classList.add('pri');
+  $('editHint').textContent = mode === 'arc' ? 'Draw the ANTERIOR arc of the collar: start and end exactly on the two edges of the scope.' : 'Draw the closed contour of the junction, scope included.';
+}
+$('bArc').onclick = () => startEdit('arc'); $('bEgj').onclick = () => startEdit('egj');
+$('bReset').onclick = async () => { const c = heroCap; if (!c || !c.corr) return; if (!confirm('Discard your tracing and go back to the model measurement?')) return;
+  c.corr = null; await dbPut('catture', c); await saveToDir(c); setHero(c); log('back to the model measurement'); };
+const heroPos = e => { const cv = $('heroCv'), r = cv.getBoundingClientRect(), c = heroCap; return [(e.clientX - r.left) / r.width * c.w, (e.clientY - r.top) / r.height * c.h]; };
+function heroRedraw() {
+  const cv = $('heroCv'), x = cv.getContext('2d'); drawOverlay(x, heroCap, heroImg, cv.width, cv.height);
+  if (stroke && stroke.length > 1) { const s = cv.width / heroCap.w; x.strokeStyle = '#ffd23f'; x.lineWidth = Math.max(2, cv.width / 200); x.beginPath(); stroke.forEach((q, i) => i ? x.lineTo(q[0] * s, q[1] * s) : x.moveTo(q[0] * s, q[1] * s)); x.stroke(); }
+}
+$('heroCv').addEventListener('pointerdown', e => { if (!editMode || !heroCap) return; e.preventDefault(); stroke = [heroPos(e)]; try { $('heroCv').setPointerCapture(e.pointerId); } catch (_) {} });
+$('heroCv').addEventListener('pointermove', e => { if (!editMode || !stroke) return; const p = heroPos(e), l = stroke[stroke.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) > heroCap.w / 400) { stroke.push(p); heroRedraw(); } });
+$('heroCv').addEventListener('pointerup', async () => {
+  if (!editMode || !stroke) return; const c = heroCap, s = stroke.map(q => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]); stroke = null;
+  const k = c.corr || {};
+  if (editMode === 'arc') {
+    const a = s[0], b = s[s.length - 1], W = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (s.length < 6 || W < c.w / 40) { toast('Arc too short: draw it from one edge of the scope to the other'); heroRedraw(); return; }
+    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], back = s.slice(1, -1).map(q => [2 * mid[0] - q[0], 2 * mid[1] - q[1]]);
+    k.arco = s; k.endoscopio = s.concat(back); k.estremi = [a, b]; k.W_px = Math.round(W * 10) / 10;
+  } else {
+    if (s.length < 8 || polyArea(s) < (c.w * c.h) / 2000) { toast('Contour too small: draw the whole junction'); heroRedraw(); return; }
+    k.egj = s;
+  }
+  c.corr = k; recomputeCorr(c); c.sel = true;
+  if (c.corr.area_mm2 == null) toast(editMode === 'egj' ? 'Now trace the collar to get the measurement' : 'Now trace the EGJ to get the measurement', 3500);
+  else log(`measurement corrected by operator: ${Math.round(c.corr.area_mm2)} mm²` + (c.res && c.res.ok ? ` (model ${Math.round(c.res.area_mm2)} mm²)` : ''), 'o');
+  stopEdit(); if (!caps.includes(c)) caps.push(c); await dbPut('catture', c); await saveToDir(c); setHero(c);
+});
+async function openModal(c) { const cv = await reportCanvas(c), m = $('mCv'); m.width = cv.width; m.height = cv.height; m.getContext('2d').drawImage(cv, 0, 0); $('modal').style.display = 'flex'; }
 $('modal').onclick = () => $('modal').style.display = 'none';
 
+// ---------------- patient ----------------
+let currentPatient = '';
+function showPatient() { $('patBox').textContent = currentPatient || '—'; $('patBox').style.color = currentPatient ? '' : '#ffb020'; }
+$('bNewPat').onclick = () => { $('patIn').value = ''; $('patMsg').textContent = currentPatient ? `current patient ${currentPatient} will be closed and saved` : ''; $('patDlg').style.display = 'flex'; setTimeout(() => $('patIn').focus(), 50); };
+$('patCancel').onclick = () => $('patDlg').style.display = 'none';
+$('patIn').onkeydown = e => { if (e.key === 'Enter') $('patOk').click(); if (e.key === 'Escape') $('patCancel').click(); };
+$('patOk').onclick = async () => {
+  const code = cleanCode($('patIn').value); if (!code) { $('patMsg').textContent = 'type a patient ID'; return; }
+  const prev = currentPatient; $('patDlg').style.display = 'none';
+  if (prev) { await writePatientFiles(prev); const n = caps.filter(c => c.code === prev).length; log(`patient ${prev} closed: ${n} captures saved${dirOK ? ' in folder ' + prev : ''}`, 'o'); }
+  currentPatient = code; try { localStorage.setItem('egj_live_pcode', code); } catch (e) {} showPatient(); clearHero(); lastCapG = null;
+  log('new patient: ' + code, 'o'); toast('Patient ' + code);
+};
+
 // ---------------- screen capture + freeze ----------------
-const vid = $('vid'); let stream = null, loop = null;
+const vid = $('vid'); let stream = null, loop = null, previewPaused = false;
 let roi = null; try { roi = JSON.parse(localStorage.getItem('egj_live_roi') || 'null'); } catch (e) {}
 const canCapture = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 if (!canCapture) { $('bStart').disabled = true; $('bStart').title = 'Screen capture not available on this device (e.g. iPad): use Load images'; }
 $('bStart').onclick = async () => {
-  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false, selfBrowserSurface: 'exclude', preferCurrentTab: false }); }
   catch (e) { log('capture cancelled or not allowed: ' + e.message, 'e'); return; }
   vid.srcObject = stream; try { await vid.play(); } catch (e) {}
   stream.getVideoTracks()[0].onended = stop;
   $('bStop').disabled = false; $('bRoi').disabled = false; $('bAuto').disabled = false; $('bStart').disabled = true;
   log('capture started' + (modelReady ? '' : ' (load the model: captures will be measured as soon as it is ready)'), 'o');
   setTimeout(() => log(`screen captured at ${vid.videoWidth}×${vid.videoHeight}`), 800);
-  if (!roi) setTimeout(autoRoi, 1200);
+  if (!roi) setTimeout(autoRoi, 1200); else log('using the saved video area (use 🎯 or ✏️ to change it)');
+  if (!currentPatient) log('no patient set: press 👤 New patient before the exam', 'e');
   startLoop();
 };
 function stop() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; clearInterval(loop); loop = null;
   $('bStop').disabled = true; $('bRoi').disabled = true; $('bAuto').disabled = true; $('bStart').disabled = !canCapture; $('dot').style.background = '#555'; $('dStat').textContent = ''; log('capture stopped'); }
 $('bStop').onclick = stop;
-function roiRect() { const W = vid.videoWidth, H = vid.videoHeight; if (!roi) return [0, 0, W, H];
+function roiRect() { const W = vid.videoWidth, H = vid.videoHeight; if (!roi) return null;
   return [Math.round(roi[0] * W), Math.round(roi[1] * H), Math.max(8, Math.round(roi[2] * W)), Math.max(8, Math.round(roi[3] * H))]; }
 const TH = { 1: [1.5, 3], 2: [0.8, 2.5], 3: [0.4, 2] };
 const thumb = document.createElement('canvas'); thumb.width = 64; thumb.height = 64; const tctx = thumb.getContext('2d', { willReadFrequently: true });
-let prevG = null, lastCapG = null, stillN = 0, moveN = 99, armed = true, blackWarned = false;
+let prevG = null, lastCapG = null, stillN = 0, moveN = 99, armed = true, blackWarned = false, noRoiWarned = false;
 function startLoop() {
   prevG = null; stillN = 0; moveN = 99; armed = true;
   loop = setInterval(() => {
-    if (!vid.videoWidth) return; const [x, y, w, h] = roiRect();
-    const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * h / w); pc.drawImage(vid, x, y, w, h, 0, 0, pv.width, pv.height);
+    if (!vid.videoWidth) return;
+    const rr = roiRect();
+    if (!rr) {                                                   // no video area: show the whole screen but never capture (avoids capturing this app)
+      if (!previewPaused) { const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * vid.videoHeight / vid.videoWidth); pc.drawImage(vid, 0, 0, pv.width, pv.height); }
+      if (!noRoiWarned) { noRoiWarned = true; log('no video area set: captures are paused until the area is detected (🎯) or drawn (✏️)', 'e'); }
+      return;
+    }
+    noRoiWarned = false; const [x, y, w, h] = rr;
+    if (!previewPaused) { const pv = $('prev'), pc = pv.getContext('2d'); pv.height = Math.round(pv.width * h / w); pc.drawImage(vid, x, y, w, h, 0, 0, pv.width, pv.height); }
     tctx.drawImage(vid, x, y, w, h, 0, 0, 64, 64); const d = tctx.getImageData(0, 0, 64, 64).data, g = new Float32Array(4096); let mean = 0;
     for (let i = 0; i < 4096; i++) { g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; mean += g[i]; } mean /= 4096;
-    if (mean < 3 && !blackWarned) { blackWarned = true; log('preview is black: stop and restart choosing "Entire screen"', 'e'); }
+    if (mean < 3 && !blackWarned) { blackWarned = true; log('preview is black: stop and restart choosing the Endox screen', 'e'); }
     if (prevG) {
       const diff = EGJ.frameDiff(g, prevG), [tS, tM] = TH[$('sens').value];
       if (diff < tS) { stillN++; moveN = 0; } else if (diff > tM) { moveN++; stillN = 0; } else { stillN = 0; }
@@ -344,45 +485,55 @@ function startLoop() {
       const frozen = stillN >= 5;
       $('dot').style.background = frozen ? '#3b82f6' : '#39d98a'; $('dStat').textContent = diff.toFixed(1);
       const fresh = !lastCapG || EGJ.frameDiff(g, lastCapG) > 4;
-      if (frozen && mean > 20 && (fresh || armed)) {
+      if (frozen && mean > 12 && (fresh || armed)) {
         armed = false; lastCapG = g;
         const full = document.createElement('canvas'); full.width = w; full.height = h; full.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h);
-        addCapture(trimBlack(full), 'freeze'); log('freeze: analysing…');
+        addCapture(cleanFrame(full), 'freeze'); log('freeze: analysing…');
       }
     }
     prevG = g;
   }, 100);
 }
-let drag = null, roiTmp = null;
-function openRoi() { if (!vid.videoWidth) { log('no video yet: try again in a moment', 'e'); return; } const cv = $('roiCv'); cv.width = vid.videoWidth; cv.height = vid.videoHeight;
-  roiTmp = roi ? roi.slice() : null; drawRoi(); $('roiBox').style.display = 'flex'; }
-function drawRoi() { const cv = $('roiCv'), x = cv.getContext('2d'); x.drawImage(vid, 0, 0); if (!roiTmp) return;
-  x.fillStyle = '#0008'; x.fillRect(0, 0, cv.width, cv.height); const [a, b, c, d] = [roiTmp[0] * cv.width, roiTmp[1] * cv.height, roiTmp[2] * cv.width, roiTmp[3] * cv.height];
-  x.drawImage(vid, a, b, c, d, a, b, c, d); x.strokeStyle = '#ffd23f'; x.lineWidth = 3; x.strokeRect(a, b, c, d); }
-const rpos = e => { const cv = $('roiCv'), r = cv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
-$('roiCv').onpointerdown = e => { drag = rpos(e); $('roiCv').setPointerCapture(e.pointerId); };
-$('roiCv').onpointermove = e => { if (!drag) return; const p = rpos(e); roiTmp = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])]; drawRoi(); };
-$('roiCv').onpointerup = () => { drag = null; };
-$('roiOk').onclick = () => { roi = roiTmp && roiTmp[2] > .05 && roiTmp[3] > .05 ? roiTmp : null; try { localStorage.setItem('egj_live_roi', JSON.stringify(roi)); } catch (e) {} $('roiBox').style.display = 'none'; lastCapG = null; log(roi ? 'video area set' : 'video area: entire screen'); };
+// manual video area (on a still snapshot of the screen)
+let drag = null, roiTmp = null, snap = null;
+function openRoi() {
+  if (!vid.videoWidth) { log('no video yet: start the capture first', 'e'); return; }
+  snap = document.createElement('canvas'); snap.width = vid.videoWidth; snap.height = vid.videoHeight; snap.getContext('2d').drawImage(vid, 0, 0);
+  const cv = $('roiCv'); cv.width = snap.width; cv.height = snap.height; roiTmp = roi ? roi.slice() : null; drawRoi(); $('roiBox').style.display = 'flex';
+}
+function drawRoi() { const cv = $('roiCv'), x = cv.getContext('2d'); x.drawImage(snap, 0, 0); if (!roiTmp) return;
+  x.fillStyle = '#000a'; x.fillRect(0, 0, cv.width, cv.height); const [a, b, c, d] = [roiTmp[0] * cv.width, roiTmp[1] * cv.height, roiTmp[2] * cv.width, roiTmp[3] * cv.height];
+  x.drawImage(snap, a, b, c, d, a, b, c, d); x.strokeStyle = '#ffd23f'; x.lineWidth = Math.max(3, cv.width / 400); x.strokeRect(a, b, c, d); }
+const rpos = e => { const r = $('roiCv').getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]; };
+$('roiCv').addEventListener('pointerdown', e => { e.preventDefault(); drag = rpos(e); try { $('roiCv').setPointerCapture(e.pointerId); } catch (_) {} });
+$('roiCv').addEventListener('pointermove', e => { if (!drag) return; const p = rpos(e); roiTmp = [Math.min(drag[0], p[0]), Math.min(drag[1], p[1]), Math.abs(p[0] - drag[0]), Math.abs(p[1] - drag[1])]; drawRoi(); });
+$('roiCv').addEventListener('pointerup', () => { drag = null; });
+$('roiOk').onclick = () => {
+  if (roiTmp && !(roiTmp[2] > .03 && roiTmp[3] > .03)) { toast('Rectangle too small: drag around the video'); return; }
+  const whole = !roiTmp; roi = whole ? [0, 0, 1, 1] : roiTmp; try { localStorage.setItem('egj_live_roi', JSON.stringify(roi)); } catch (e) {} $('roiBox').style.display = 'none'; lastCapG = null;
+  log(whole ? 'video area: entire screen (only if this app is NOT on the shared screen)' : `video area set by hand: ${Math.round(roi[2] * vid.videoWidth)}×${Math.round(roi[3] * vid.videoHeight)} px`, whole ? 'e' : 'o');
+};
 $('roiAll').onclick = () => { roiTmp = null; drawRoi(); };
+$('roiCancel').onclick = () => { $('roiBox').style.display = 'none'; };
 $('bRoi').onclick = openRoi;
-// automatic video area: the only region of the screen that moves
+// automatic video area: the only region of the shared screen that moves (this app's previews are paused meanwhile)
 let autoBusy = false;
 async function autoRoi() {
-  if (autoBusy || !vid.videoWidth) return; autoBusy = true; log('looking for the endoscopic video area (2-3 seconds, the video must be moving)…');
+  if (autoBusy || !vid.videoWidth) return; autoBusy = true; previewPaused = true; log('looking for the endoscopic video area (2-3 seconds, the video must be moving)…');
   const W = 192, H = Math.max(8, Math.round(192 * vid.videoHeight / vid.videoWidth)), cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const cx = cv.getContext('2d', { willReadFrequently: true }), N = 28, sum = new Float32Array(W * H), sq = new Float32Array(W * H);
+  const cx = cv.getContext('2d', { willReadFrequently: true }), N = 28, sum = new Float32Array(W * H), sq = new Float32Array(W * H), sR = new Float32Array(W * H), sG = new Float32Array(W * H), sB = new Float32Array(W * H);
   for (let k = 0; k < N; k++) { cx.drawImage(vid, 0, 0, W, H); const d = cx.getImageData(0, 0, W, H).data;
-    for (let i = 0; i < W * H; i++) { const g = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; sum[i] += g; sq[i] += g * g; }
+    for (let i = 0; i < W * H; i++) { const g = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]; sum[i] += g; sq[i] += g * g; sR[i] += d[4 * i]; sG[i] += d[4 * i + 1]; sB[i] += d[4 * i + 2]; }
     await new Promise(r => setTimeout(r, 100)); }
+  previewPaused = false; autoBusy = false;
   const mov = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) { const m = sum[i] / N; mov[i] = (sq[i] / N - m * m) > 25 ? 1 : 0; }
   const run = a => { let b = [0, 0], st = -1; for (let i = 0; i <= a.length; i++) { const v = i < a.length && a[i]; if (v && st < 0) st = i; if (!v && st >= 0) { if (i - st > b[1] - b[0]) b = [st, i]; st = -1; } } return b; };
   const colF = [], rowF = [];
   for (let x = 0; x < W; x++) { let c = 0; for (let y = 0; y < H; y++) c += mov[y * W + x]; colF.push(c / H > 0.12); }
   const [x0, x1] = run(colF);
   for (let y = 0; y < H; y++) { let c = 0; for (let x = x0; x < x1; x++) c += mov[y * W + x]; rowF.push(x1 > x0 && c / (x1 - x0) > 0.12); }
-  const [y0, y1] = run(rowF); autoBusy = false;
-  if ((x1 - x0) * (y1 - y0) < 0.02 * W * H) { log('no moving area found: with the endoscopic video visible and moving press "Detect video area", or use "Manual area"', 'e'); return; }
+  const [y0, y1] = run(rowF);
+  if ((x1 - x0) * (y1 - y0) < 0.02 * W * H) { log('no moving area found: with the endoscopic video visible and moving press "🎯 Detect video area", or use "✏️ Manual area"', 'e'); return; }
   const pad = 0.01; roi = [Math.max(0, x0 / W - pad), Math.max(0, y0 / H - pad), Math.min(1, (x1 - x0) / W + 2 * pad), Math.min(1, (y1 - y0) / H + 2 * pad)];
   try { localStorage.setItem('egj_live_roi', JSON.stringify(roi)); } catch (e) {} lastCapG = null;
   log(`video area found: ${Math.round(roi[2] * vid.videoWidth)}×${Math.round(roi[3] * vid.videoHeight)} px (check the preview on the left)`, 'o');
@@ -398,15 +549,40 @@ function trimBlack(src) {
   let a = 0, b = S - 1, c = 0, e = sh - 1; while (a < b && !colOk(a)) a++; while (b > a && !colOk(b)) b--; while (c < e && !rowOk(c)) c++; while (e > c && !rowOk(e)) e--;
   const X = Math.floor(a * w / S), Y = Math.floor(c * h / sh), W2 = Math.ceil((b - a + 1) * w / S), H2 = Math.ceil((e - c + 1) * h / sh);
   if (W2 * H2 < 0.15 * w * h || (W2 > 0.97 * w && H2 > 0.97 * h)) return src;
-  const o = document.createElement('canvas'); o.width = Math.min(W2, w - X); o.height = Math.min(H2, h - Y); o.getContext('2d').drawImage(src, X, Y, o.width, o.height, 0, 0, o.width, o.height); return o;
+  const o = document.createElement('canvas'); o.width = Math.min(W2, w - X); o.height = Math.min(H2, h - Y); o.getContext('2d', { willReadFrequently: true }).drawImage(src, X, Y, o.width, o.height, 0, 0, o.width, o.height); return o;
 }
+
+// crop on the mucosa: keeps the largest region with mucosal colours (pink/red) plus the dark scope inside it;
+// removes garbled/green-blue areas of the screen capture and interface parts around the endoscopic field
+function cropTissue(src) {
+  const w = src.width, h = src.height, S = 200, sh = Math.max(8, Math.round(S * h / w)), t = document.createElement('canvas'); t.width = S; t.height = sh;
+  const x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, S, sh); const d = x.getImageData(0, 0, S, sh).data, n = S * sh;
+  const m = new Uint8Array(n);
+  for (let i = 0; i < n; i++) { const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2], L = 0.299 * r + 0.587 * g + 0.114 * b; m[i] = (L > 25 && r > 1.12 * g && r > 1.02 * b) ? 1 : 0; }
+  // closing (fills the scope and small gaps): dilate 4 px, then erode 4 px
+  const morph = (a, rr, dil) => { const o = new Uint8Array(n); for (let yy = 0; yy < sh; yy++) for (let xx = 0; xx < S; xx++) { let v = dil ? 0 : 1;
+      for (let dy = -rr; dy <= rr && (dil ? !v : v); dy++) for (let dx = -rr; dx <= rr; dx++) { const Y = yy + dy, X = xx + dx; const q = (Y < 0 || X < 0 || Y >= sh || X >= S) ? 0 : a[Y * S + X]; if (dil && q) { v = 1; break; } if (!dil && !q) { v = 0; break; } }
+      o[yy * S + xx] = v; } return o; };
+  const mc = morph(morph(m, 6, true), 6, false);
+  const lab = new Int32Array(n); let best = 0, bestN = 0, k = 0; const st = [];
+  for (let i = 0; i < n; i++) { if (!mc[i] || lab[i]) continue; k++; let cnt = 0; lab[i] = k; st.push(i);
+    while (st.length) { const j = st.pop(); cnt++; const yy = (j / S) | 0, xx = j - yy * S;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = xx + dx, Y = yy + dy; if (X < 0 || Y < 0 || X >= S || Y >= sh) continue; const q = Y * S + X; if (mc[q] && !lab[q]) { lab[q] = k; st.push(q); } } }
+    if (cnt > bestN) { bestN = cnt; best = k; } }
+  if (bestN < 0.08 * n) return src;                                   // no clear mucosa: keep as it is
+  let x0 = S, x1 = 0, y0 = sh, y1 = 0; for (let i = 0; i < n; i++) if (lab[i] === best) { const yy = (i / S) | 0, xx = i - yy * S; if (xx < x0) x0 = xx; if (xx > x1) x1 = xx; if (yy < y0) y0 = yy; if (yy > y1) y1 = yy; }
+  const pad = 0.02, X = Math.max(0, Math.floor((x0 / S - pad) * w)), Y = Math.max(0, Math.floor((y0 / sh - pad) * h)), X2 = Math.min(w, Math.ceil(((x1 + 1) / S + pad) * w)), Y2 = Math.min(h, Math.ceil(((y1 + 1) / sh + pad) * h));
+  if ((X2 - X) > 0.95 * w && (Y2 - Y) > 0.95 * h) return src;
+  const o = document.createElement('canvas'); o.width = X2 - X; o.height = Y2 - Y; o.getContext('2d', { willReadFrequently: true }).drawImage(src, X, Y, o.width, o.height, 0, 0, o.width, o.height); return o;
+}
+const cleanFrame = cv => trimBlack(cv);           // cropTissue kept for tests, not used: it would cut away part of a corrupted field
 
 // ---------------- pasted or loaded images ----------------
 async function fromBlob(blob, origin) {
-  try { const img = await decode(blob), [w, h] = dims(img), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0); await addCapture(trimBlack(cv), origin); }
+  try { const img = await decode(blob), [w, h] = dims(img), cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0); await addCapture(cleanFrame(cv), origin); }
   catch (e) { log('image not loaded (' + origin + '): ' + e.message, 'e'); }
 }
-document.addEventListener('paste', e => { if (e.target.tagName === 'INPUT') return; let n = 0;
+document.addEventListener('paste', e => { if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return; let n = 0;
   for (const it of (e.clipboardData && e.clipboardData.items) || []) if (it.type.startsWith('image/')) { n++; fromBlob(it.getAsFile(), 'pasted'); }
   if (n) toast('Image pasted'); });
 $('bFile').onclick = () => $('fImg').click();
@@ -414,73 +590,81 @@ $('fImg').onchange = async e => { const fs = [...e.target.files]; e.target.value
 
 // ---------------- proposals for the annotator (same format as the annotator) ----------------
 const r1 = v => Math.round(v * 10) / 10, P = a => a ? a.map(q => [r1(q[0]), r1(q[1])]) : null;
-function baseName(c) { const d = new Date(c.t); return `EGJlive_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}_${c.id.slice(-4)}`; }
+const baseName = c => `EGJ_${timeStamp(new Date(c.t))}_${c.id.slice(-4)}`;
 function proposalItem(c, fileName) {
-  const r = c.res || {}, ok = !!r.ok;
+  const g = geo(c), r = { ok: g.ok && g.egj && g.W, endoscopio: g.endoscopio, egj: g.egj, arco: g.arco, W_px: g.W, area_mm2: g.area, dubbia: g.dubbia, ellisse: (c.res || {}).ellisse, model: (c.res || {}).model }, ok = !!r.ok;
   return { file: fileName, larghezza: c.w, altezza: c.h, endoscopio: ok ? P(r.endoscopio) : null, egj: ok ? P(r.egj) : null,
-    colletto_arco_anteriore: ok ? P(r.arco) : null, colletto_W_px: ok ? r1(r.W_px) : null, colletto_h_px: ok ? r1(r.ellisse.minor / 2) : null,
+    colletto_arco_anteriore: ok ? P(r.arco) : null, colletto_W_px: ok ? r1(r.W_px) : null, colletto_h_px: ok && r.ellisse ? r1(r.ellisse.minor / 2) : null,
     obliqua: false, sfocata: false, non_annotabile: false,
-    nota: ok ? `${r.dubbia ? 'CHECK WIDTH - ' : ''}${c.kept ? 'KEPT BY OPERATOR - ' : ''}EGJ live proposal: ${Math.round(r.area_mm2)} mm2${c.code ? ' - patient ' + c.code : ''}` : `MODEL: no proposal, trace by hand${c.code ? ' - patient ' + c.code : ''}`,
-    annotato_il: null, acquisita_il: c.t, origine: c.origin || '', codice_paziente: c.code || '', modello: r.model || '' };
+    nota: ok ? `${g.corrected ? 'CORRECTED BY OPERATOR - ' : ''}${r.dubbia ? 'CHECK WIDTH - ' : ''}${c.kept ? 'KEPT BY OPERATOR - ' : ''}SD-GATE proposal: ${Math.round(r.area_mm2)} mm2${c.code ? ' - patient ' + c.code : ''}` : `MODEL: no proposal, trace by hand${c.code ? ' - patient ' + c.code : ''}`,
+    annotato_il: g.corrected && c.corr ? c.corr.t : null, acquisita_il: c.t, origine: c.origin || '', codice_paziente: c.code || '', modello: r.model || '' };
 }
+const proposalsFile = items => JSON.stringify({ tool: 'SD-GATE live ' + VERSION, operatore: 'Modello live', esportato: new Date().toISOString(), nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1);
 
-// ---------------- export (downloads) ----------------
-function download(blob, name) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000); }
+// ---------------- export (downloads, for use without a save folder) ----------------
 $('bExp').onclick = async () => {
   const s = caps.filter(c => c.sel);
   if (!s.length) { toast('No capture selected'); return; }
-  const noCode = s.filter(c => !c.code); if (noCode.length) { toast(`Patient code missing on ${noCode.length} selected captures`, 4000); return; }
-  const per = {}; s.forEach(c => per[c.code] = (per[c.code] || 0) + 1); const k = {}, items = [];
-  for (const c of s) {
-    k[c.code] = (k[c.code] || 0) + 1; const name = per[c.code] > 1 ? `${c.code}_${k[c.code]}.jpg` : `${c.code}.jpg`;
-    download(c.blob, name); await new Promise(r => setTimeout(r, 300));
-    items.push(proposalItem(c, name)); c.exported = true; await dbPut('catture', c);
-  }
+  const items = [];
+  for (const c of s) { const name = `${c.code || NOPAT}_${baseName(c)}.jpg`; download(c.blob, name); await new Promise(r => setTimeout(r, 300)); items.push(proposalItem(c, name)); c.exported = true; await dbPut('catture', c); }
   const d = new Date(), stamp = `${dayStamp(d)}_${p2(d.getHours())}${p2(d.getMinutes())}`;
-  download(new Blob([JSON.stringify({ tool: 'EGJ live ' + VERSION, operatore: 'Modello live', esportato: d.toISOString(), nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1)], { type: 'application/json' }), `proposals_live_${stamp}.json`);
+  download(new Blob([proposalsFile(items)], { type: 'application/json' }), `proposals_live_${stamp}.json`);
   render(); toast(`Exported ${items.length} images + proposals file`, 4000); log(`exported ${items.length} images + proposals_live_${stamp}.json`, 'o');
 };
 $('bClear').onclick = async () => {
   const ns = caps.filter(c => !c.saved && !c.exported).length;
   if (!confirm(ns ? `${ns} captures are not saved to files yet. Clear everything anyway?` : 'Clear all captures from this browser? (files already saved in the folder are not touched)')) return;
-  for (const c of caps) await dbDel('catture', c.id); caps = []; rejList = []; render();
+  for (const c of caps) await dbDel('catture', c.id); caps = []; rejList = []; clearHero(); render();
 };
 
-// ---------------- automatic saving to the chosen folder ----------------
+// ---------------- automatic saving: one subfolder per patient ----------------
+// <folder>/<patient>/EGJ_<time>.jpg (original), .json (data), _report.jpg (image + measurement), proposals_<patient>.json (for the annotator)
+// <folder>/summary_<day>.csv (one line per capture)
 let dirHandle = null, dirOK = false;
 const canDir = !!window.showDirectoryPicker;
 function setDirState(ok, txt) { dirOK = ok; $('dirStat').textContent = 'automatic saving to files: ' + txt; $('dirStat').style.color = ok ? '#7be3a6' : '#ffb020'; updCount(); }
-async function writeFile(name, data) { const fh = await dirHandle.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(data); await w.close(); }
+async function subDir(code) { return dirHandle.getDirectoryHandle(code || NOPAT, { create: true }); }
+async function writeFile(dir, name, data) { const fh = await dir.getFileHandle(name, { create: true }), w = await fh.createWritable(); await w.write(data); await w.close(); }
 async function saveToDir(c) {
   if (!dirOK || !dirHandle) return;
   try {
-    const b = baseName(c), r = c.res || {};
-    if (!c.savedImg) { await writeFile(b + '.jpg', c.blob); c.savedImg = true; }
-    const info = { image_file: b + '.jpg', patient_code: c.code || '', acquired_at: c.t, origin: c.origin || '', width_px: c.w, height_px: c.h, model: r.model || '',
+    const dir = await subDir(c.code), b = baseName(c), r = c.res || {};
+    await writeFile(dir, b + '.jpg', c.blob);
+    await writeFile(dir, b + '_report.jpg', await canvasToBlob(await reportCanvas(c), 0.9));
+    const info = { image_file: b + '.jpg', report_file: b + '_report.jpg', patient_code: c.code || '', acquired_at: c.t, origin: c.origin || '', width_px: c.w, height_px: c.h,
+      brightness_gain: c.gain || 1, model: r.model || '', app: 'SD-GATE live ' + VERSION,
       model_area_mm2: r.ok ? Math.round(r.area_mm2) : null, recognised_as_EGJ: !!(r.ok && r.egj_ok), kept_by_operator: !!c.kept, check_width: !!r.dubbia, reason: r.ok ? '' : (r.motivo || ''),
-      egj_contour: r.ok ? r.egj : null, collar_anterior_arc: r.ok ? r.arco : null, scope_contour: r.ok ? r.endoscopio : null, scope_width_px: r.ok ? r.W_px : null,
-      corrected: c.corr || null };                                // reserved for the corrected measurement (future in-app correction)
-    await writeFile(b + '.json', JSON.stringify(info, null, 1)); c.saved = true; await dbPut('catture', c);
-    await writeProposals(); updCount();
+      egj_contour: r.ok ? r.egj : null, collar_anterior_arc: r.ok ? r.arco : null, scope_contour: r.ok ? r.endoscopio : null, scope_endpoints: r.ok ? r.estremi : null, scope_width_px: r.ok ? r.W_px : null,
+      area_mm2: geo(c).area != null ? Math.round(geo(c).area) : null,
+      corrected: c.corr ? { area_mm2: c.corr.area_mm2 != null ? Math.round(c.corr.area_mm2) : null, scope_width_px: c.corr.W_px || null, egj_contour: c.corr.egj || null, collar_anterior_arc: c.corr.arco || null, at: c.corr.t, by: 'operator' } : null };
+    await writeFile(dir, b + '.json', JSON.stringify(info, null, 1));
+    c.saved = true; c.savedDir = c.code || NOPAT; await dbPut('catture', c);
+    await writePatientFiles(c.code); updCount();
   } catch (e) { log('saving to files failed: ' + e.message + ' (re-activate the folder)', 'e'); setDirState(false, 'INTERRUPTED: press Save folder'); }
 }
-async function writeProposals() {                                // one proposals file per day, always up to date, in the same folder as the images
+async function removeFromDir(c) {
+  if (!dirOK || !dirHandle || !c.saved) return;
+  try { const dir = await subDir(c.savedDir); for (const s of ['.jpg', '_report.jpg', '.json']) { try { await dir.removeEntry(baseName(c) + s); } catch (e) {} } } catch (e) {}
+}
+async function writePatientFiles(code) {                         // proposals for the annotator (per patient) + daily summary
   if (!dirOK || !dirHandle) return;
   try {
+    const list = caps.filter(c => c.saved && (c.code || '') === (code || '') && (c.sel || c.kept));
+    const dir = await subDir(code);
+    await writeFile(dir, `proposals_${code || NOPAT}.json`, proposalsFile(list.map(c => proposalItem(c, baseName(c) + '.jpg'))));
     const byDay = {};
-    for (const c of caps) if (c.saved && (c.sel || c.kept)) { const day = dayStamp(new Date(c.t)); (byDay[day] = byDay[day] || []).push(proposalItem(c, baseName(c) + '.jpg')); }
-    for (const [day, items] of Object.entries(byDay))
-      await writeFile(`proposals_live_${day}.json`, JSON.stringify({ tool: 'EGJ live ' + VERSION, operatore: 'Modello live', esportato: new Date().toISOString(), nota_coordinate: "pixel dell'immagine originale", immagini: items }, null, 1));
-  } catch (e) { log('proposals file not updated: ' + e.message, 'e'); }
+    for (const c of caps) if (c.saved) { const day = dayStamp(new Date(c.t)), r = c.res || {}; const g = geo(c); (byDay[day] = byDay[day] || []).push([c.code || NOPAT, c.t, baseName(c) + '.jpg', g.area != null ? Math.round(g.area) : '', r.ok ? Math.round(r.area_mm2) : '', g.corrected ? 1 : 0, r.ok && r.egj_ok ? 1 : 0, c.kept ? 1 : 0, r.dubbia ? 1 : 0, c.sel ? 1 : 0, r.model || '']); }
+    for (const [day, rows] of Object.entries(byDay))
+      await writeFile(dirHandle, `summary_${day}.csv`, '\ufeff' + ['patient;acquired_at;image_file;area_mm2;model_area_mm2;corrected_by_operator;recognised_as_EGJ;kept_by_operator;check_width;included;model'].concat(rows.map(r => r.join(';'))).join('\r\n'));
+  } catch (e) { log('patient files not updated: ' + e.message, 'e'); }
 }
 async function activateDir(h, ask) {
   try {
     let st = await h.queryPermission({ mode: 'readwrite' });
     if (st !== 'granted' && ask) st = await h.requestPermission({ mode: 'readwrite' });
     if (st !== 'granted') { dirHandle = h; setDirState(false, 'needs re-activation: press Save folder'); return; }
-    dirHandle = h; setDirState(true, 'on → folder "' + h.name + '"'); log('automatic saving on, folder ' + h.name, 'o');
+    dirHandle = h; setDirState(true, 'on → folder "' + h.name + '" (one subfolder per patient)'); log('automatic saving on, folder ' + h.name, 'o');
     for (const c of caps) if (!c.saved) await saveToDir(c);
-    await writeProposals();
   } catch (e) { log('folder not accessible: ' + e.message, 'e'); setDirState(false, 'off'); }
 }
 $('bDir').onclick = async () => {
@@ -493,19 +677,16 @@ function updCount() { const n = caps.length, ns = caps.filter(c => !c.saved && !
   $('cntStat').textContent = n ? `${n} captures · ${ns ? ns + ' not saved to files yet' : 'all saved'}` : ''; $('cntStat').style.color = ns ? '#ffb020' : ''; }
 window.addEventListener('beforeunload', e => { if (caps.some(c => !c.saved && !c.exported)) { e.preventDefault(); e.returnValue = ''; } });
 
-// ---------------- current patient ----------------
-try { $('pcode').value = localStorage.getItem('egj_live_pcode') || ''; } catch (e) {}
-$('pcode').onchange = () => { $('pcode').value = cleanCode($('pcode').value); try { localStorage.setItem('egj_live_pcode', $('pcode').value); } catch (e) {} log('current patient: ' + ($('pcode').value || '—')); };
-
-// ---------------- start-up: file check and restore ----------------
+// ---------------- start-up ----------------
 (async () => {
-  log('EGJ live ' + VERSION + ' started · ' + (canCapture ? 'screen capture available' : 'screen capture NOT available on this device: use Load images'));
+  log('SD-GATE live ' + VERSION + ' started · ' + (canCapture ? 'screen capture available' : 'screen capture NOT available on this device: use Load images'));
   for (const f of ['egj_core.js', 'worker.js']) {
     try { const r = await fetch(f, { method: 'HEAD', cache: 'no-store' }); if (!r.ok) log('MISSING file ' + f + ' (error ' + r.status + '): upload it to GitHub in the right folder', 'e'); }
     catch (e) { log('file ' + f + ' cannot be checked: ' + e.message, 'e'); }
   }
+  try { currentPatient = localStorage.getItem('egj_live_pcode') || ''; } catch (e) {} showPatient();
   await openDB(); caps = (await dbAll('catture')).map(c => { if (!c.origin && c.origine) c.origin = c.origine; return c; }).sort((a, b) => a.t.localeCompare(b.t)); render();
-  const last = [...caps].reverse().find(c => c.res && c.res.ok && (c.sel || c.kept)); if (last) drawHero(last);
+  const last = [...caps].reverse().find(c => c.res && c.res.ok && (c.sel || c.kept)); if (last) setHero(last); else clearHero();
   if (navigator.storage && navigator.storage.persist) { try { const ok = await navigator.storage.persist(); log(ok ? 'browser storage protected (persistent)' : 'browser storage not protected: activate the save folder', ok ? 'o' : 'e'); } catch (e) {} }
   if (!canDir) { $('bDir').disabled = true; setDirState(false, 'not available on this device (remember to Export)'); }
   else { const h = await dbGet('cfg', 'cartella'); if (h) await activateDir(h, false); else setDirState(false, 'off: choose a folder'); }
